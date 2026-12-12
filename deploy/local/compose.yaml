@@ -1,6 +1,9 @@
 x-kong: &kong
   image: kong:3.9.5@sha256:68befe568d7fa6b97106cce18c619659529a065c6ae9d7717b77e906bf216e9e
+  volumes:
+    - ./plugins/king-demo:/usr/local/share/lua/5.1/kong/plugins/king-demo:ro
   environment:
+    KONG_PLUGINS: bundled,king-demo
     KONG_DATABASE: postgres
     KONG_PG_HOST: db
     KONG_PG_USER: kong
