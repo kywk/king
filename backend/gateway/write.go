@@ -300,6 +300,15 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if current != target {
 			return writeConflict
 		}
+		// Never trust a capability advertised before the target was upgraded.
+		root, e := client.call(ctx, http.MethodGet, "/", nil, "")
+		if e != nil {
+			return e
+		}
+		config, _ := root.data["configuration"].(writeObject)
+		if root.status != http.StatusOK || root.data["version"] != "3.9.5" || config["database"] != "postgres" {
+			return &writeError{http.StatusForbidden, "UNSUPPORTED_GATEWAY"}
+		}
 		plan, e := op.resolve(ctx, client)
 		if e != nil {
 			return e

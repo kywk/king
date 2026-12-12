@@ -88,7 +88,7 @@ func mac(key []byte, purpose, value string) []byte {
 
 const loginCookie = "__Host-king_login"
 
-var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(services|routes|plugins)?$`)
+var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|status|king-demo/info)?$`)
 
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)

@@ -4,6 +4,7 @@ RUN npm install --global pnpm@9.9.0
 COPY package.json pnpm-lock.yaml ./
 RUN HUSKY=0 pnpm install --frozen-lockfile
 COPY index.html tsconfig.json vite.config.ts ./
+COPY docs/architecture/extensions.md docs/architecture/
 COPY src/ src/
 COPY public/ public/
 RUN DISABLE_BASE_PATH=true pnpm build

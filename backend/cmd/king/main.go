@@ -3,13 +3,17 @@ package main
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
 	"time"
 
 	"king/backend/auth"
+	"king/backend/gateway"
 	"king/backend/store"
+	"slices"
+	"strings"
 )
 
 func duration(name string, fallback time.Duration) time.Duration {
@@ -39,7 +43,37 @@ func main() {
 		log.Fatal("invalid King database configuration")
 	}
 	defer db.Close()
+	writable := strings.Split(os.Getenv("KING_WRITE_ENVIRONMENTS"), ",")
+	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
 	handler, err := auth.New(ctx, db, auth.Config{
+		Capabilities: func(env store.Environment) []string {
+			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read"}
+			if slices.Contains(writable, env.Slug) {
+				caps = append(caps, "services.write", "routes.write", "plugins.write")
+			}
+			if slices.Contains(demo, env.Slug) {
+				caps = append(caps, "king-demo.read")
+			}
+			return caps
+		},
+		Gateway: func(w http.ResponseWriter, r *http.Request, hash []byte, t store.TargetAccess) {
+			path := strings.TrimPrefix(r.URL.Path, "/api/environments/"+t.Slug+"/admin")
+			if strings.HasPrefix(path, "/king-demo/") && !slices.Contains(demo, t.Slug) {
+				http.NotFound(w, r)
+				return
+			}
+			if r.Method == "GET" || strings.HasPrefix(path, "/schemas/") {
+				gateway.Read(w, r, t)
+				return
+			}
+			if !slices.Contains(writable, t.Slug) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(403)
+				json.NewEncoder(w).Encode(map[string]string{"message": "Read only", "kingCode": "FORBIDDEN", "requestId": w.Header().Get("X-Request-Id")})
+				return
+			}
+			gateway.Write(w, r, hash, t, db, key)
+		},
 		Origin:       os.Getenv("KING_ORIGIN"),
 		Issuer:       os.Getenv("KING_OIDC_ISSUER"),
 		ClientID:     os.Getenv("KING_OIDC_CLIENT_ID"),
@@ -54,8 +88,22 @@ func main() {
 		log.Fatal(err)
 	}
 	go cleanup(db)
+	// Preserve the exact API path for policy checks.
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" || r.Method != http.MethodGet {
+			handler.ServeHTTP(w, r)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.Ready(ctx); err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		w.WriteHeader(200)
+	})
 	server := http.Server{
-		Addr: listen, Handler: handler,
+		Addr: listen, Handler: api,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

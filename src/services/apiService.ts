@@ -33,6 +33,24 @@ export function createAdminClient(options: CreateAxiosDefaults = {}) {
       return dispatch(request)
     }
     request.headers.set('X-CSRF-Token', user.csrfToken)
+    // The official URL tab sends a shorthand plus the previous port field.
+    // Validate, preview and commit the same explicit Gateway entity.
+    if (method === 'POST' && ['/services', '/schemas/services/validate'].includes(path)) {
+      const fields = JSON.parse(request.data)
+      if (fields.url) {
+        const upstream = new URL(fields.url)
+        if (upstream.username || upstream.password || upstream.search || upstream.hash ||
+            !['http:', 'https:'].includes(upstream.protocol)) {
+          throw new Error('Use an HTTP or HTTPS service URL without credentials, query or fragment')
+        }
+        fields.host = upstream.hostname
+        fields.protocol = upstream.protocol.slice(0, -1)
+        fields.port = Number(upstream.port || (upstream.protocol === 'https:' ? 443 : 80))
+        fields.path = upstream.pathname === '/' ? null : upstream.pathname
+        delete fields.url
+        request.data = JSON.stringify(fields)
+      }
+    }
     if (method === 'POST' && /^\/schemas\/(services|routes|plugins)\/validate$/.test(path)) {
       return dispatch(request)
     }

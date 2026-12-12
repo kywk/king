@@ -19,7 +19,7 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/":
-			fmt.Fprint(w, `{"version":"3.9","configuration":{"role":"traditional","pg_password":"hidden"},"plugins":{"available_on_server":["king-demo"]}}`)
+			fmt.Fprint(w, `{"version":"3.9","configuration":{"role":"traditional","pg_password":"hidden"},"plugins":{"available_on_server":{"king-demo":{"priority":0,"version":"1.0.0"}}}}`)
 		case "/schemas/plugins/king-demo":
 			fmt.Fprint(w, `{"fields":[{"token":{"type":"string","default":"hidden"}},{"message":{"default":"hello"}}]}`)
 		case "/services/orders/routes":

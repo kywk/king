@@ -35,7 +35,7 @@ type readOperation struct {
 
 func matchRead(method, path string) (readOperation, bool) {
 	op := readOperation{path: path}
-	if path == "/" {
+	if path == "/" || path == "/status" || path == "/king-demo/info" {
 		return op, method == "GET"
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")

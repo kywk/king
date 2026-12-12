@@ -86,3 +86,8 @@ func (s *Store) withPolicy(ctx context.Context, exclusive bool, fn func(pgx.Tx) 
 		return fn(tx)
 	})
 }
+
+func (s *Store) Ready(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, "SELECT 1 FROM active_grant LIMIT 0")
+	return err
+}

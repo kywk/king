@@ -27,7 +27,10 @@ func readPluginLoaded(available any, name string) bool {
 			}
 		}
 	case readObject:
-		return v[name] == true
+		// Kong 3.9.5 maps names to metadata, older responses use booleans.
+		metadata, ok := v[name].(readObject)
+		version, _ := metadata["version"].(string)
+		return v[name] == true || ok && version != ""
 	}
 	return false
 }
@@ -54,9 +57,9 @@ func readRoot(obj readObject) readObject {
 				p[key] = names
 			case readObject:
 				flags := readObject{}
-				for name, value := range entries {
-					if flag, ok := value.(bool); ok && readName.MatchString(name) {
-						flags[name] = flag
+				for name := range entries {
+					if readName.MatchString(name) && readPluginLoaded(entries, name) {
+						flags[name] = true
 					}
 				}
 				p[key] = flags
@@ -129,6 +132,20 @@ func (op readOperation) project(obj readObject, origin, prefix string) readObjec
 	switch {
 	case op.path == "/":
 		return readRoot(obj)
+	case op.path == "/status":
+		database, _ := obj["database"].(readObject)
+		server, _ := obj["server"].(readObject)
+		reachable, ok := database["reachable"].(bool)
+		total, valid := server["total_requests"].(float64)
+		if !ok || !valid || total < 0 {
+			return nil
+		}
+		return readObject{"database": readObject{"reachable": reachable}, "server": readObject{"total_requests": total}}
+	case op.path == "/king-demo/info":
+		if obj["name"] != "king-demo" || obj["version"] != "1.0.0" {
+			return nil
+		}
+		return readFields(obj, "name version")
 	case op.validate:
 		return readFields(obj, "ok")
 	case op.plugin != "":

@@ -58,6 +58,10 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer test-only" || r.Header.Get("X-King-Preview") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("unexpected forwarded headers")
 		}
+		if r.URL.Path == "/" {
+			fmt.Fprint(w, `{"version":"3.9.5","configuration":{"database":"postgres"}}`)
+			return
+		}
 		if r.Method == "GET" {
 			fmt.Fprint(w, old)
 			return
