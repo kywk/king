@@ -1,0 +1,51 @@
+x-kong: &kong
+  image: kong:3.9.5@sha256:68befe568d7fa6b97106cce18c619659529a065c6ae9d7717b77e906bf216e9e
+  environment:
+    KONG_DATABASE: postgres
+    KONG_PG_HOST: db
+    KONG_PG_USER: kong
+    KONG_PG_PASSWORD: ${LAB_PASSWORD:?}
+    KONG_ANONYMOUS_REPORTS: "off"
+    KONG_NGINX_WORKER_PROCESSES: "1"
+    KONG_ADMIN_LISTEN: 0.0.0.0:8001
+    KONG_ADMIN_GUI_LISTEN: "off"
+    KONG_PROXY_LISTEN: "off"
+
+services:
+  db:
+    image: postgres:16.11-alpine@sha256:4327b9fd295502f326f44153a1045a7170ddbfffed1c3829798328556cfd09e2
+    environment:
+      POSTGRES_USER: kong
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kong"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *kong
+    command: kong migrations bootstrap
+    depends_on:
+      db:
+        condition: service_healthy
+
+  gateway:
+    <<: *kong
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${LAB_PORT:?}:8001"
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      start_interval: 2s
+      start_period: 30s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  data:
