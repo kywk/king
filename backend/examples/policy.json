@@ -1,0 +1,9 @@
+{
+  "issuer": "https://issuer.example.test",
+  "targets": {
+    "dev": {
+      "baseURL": "https://dev.example.test",
+      "secretRef": "KING_SECRET_DEV"
+    }
+  }
+}
