@@ -35,6 +35,15 @@ jobs:
       - name: Install King test browsers
         run: pnpm --dir tests/playwright exec playwright install --with-deps chromium webkit
 
+      - name: Check extension registration and restricted navigation
+        run: |
+          node_modules/.bin/vite preview --host 127.0.0.1 --strictPort --port 19381 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          export KING_UI_URL=http://127.0.0.1:19381
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 "$KING_UI_URL" >/dev/null
+          node_modules/.bin/playwright test src/extensions --workers=1 --reporter=list
+
       - name: Run King integration tests against disposable Gateways
         id: integration
         env:
@@ -42,6 +51,7 @@ jobs:
         run: |
           python3 deploy/local/lab.py up
           env -u GOROOT KING_FULL_TEST=1 bash deploy/local/check.sh all
+          bash deploy/local/recovery.sh
 
       - name: Remove Gateway containers and volumes
         if: always() && steps.integration.outcome != 'skipped'
