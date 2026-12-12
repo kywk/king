@@ -4,7 +4,7 @@ import {
 
 import { config } from 'config'
 import { registry } from './extensions/registry'
-import { canOpen, hasCapability } from './extensions/session'
+import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [
   // overview page
@@ -423,7 +423,9 @@ router.beforeEach((to) => {
   const name = String(to.name)
   const reservedConsumerPath = name === 'consumer-detail' && String(to.params.id).toLowerCase() === 'create'
   const consumerPlugin = ['plugin-select', 'plugin-create', 'plugin-edit'].includes(name) && !!to.query.consumerId
-  if (reservedConsumerPath || consumerPlugin || (!canOpen(name) && !registry.canOpen(name, hasCapability))) {
+  const unsupportedPlugin = (name === 'plugin-select' && !canCreatePlugin()) ||
+    (['plugin-create', 'plugin-edit'].includes(name) && !mayWritePlugin(String(to.params.pluginType)))
+  if (reservedConsumerPath || consumerPlugin || unsupportedPlugin || (!canOpen(name) && !registry.canOpen(name, hasCapability))) {
     return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
   }
 })

@@ -15,7 +15,7 @@
   <PluginList
     :cache-identifier="cacheIdentifier"
     :config="pluginListConfig"
-    :can-create="canWrite"
+    :can-create="canCreatePlugin"
     :can-delete="canWrite"
     :can-edit="canWrite"
     :can-toggle="canWrite"
@@ -40,7 +40,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, mayWrite } from '@/extensions/session'
+import { canRead, mayWritePlugin, canCreatePlugin } from '@/extensions/session'
 import { EntityType } from '@/types'
 
 defineOptions({
@@ -136,7 +136,7 @@ const pluginListConfig = reactive({
   filterSchema,
 })
 
-const canWrite = async () => mayWrite('plugin')
+const canWrite = (row: EntityRow) => !row.consumer && !row.consumer_group && mayWritePlugin(row.name)
 const canRetrieve = async () => canRead('plugin')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

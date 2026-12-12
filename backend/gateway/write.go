@@ -305,13 +305,18 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if e != nil {
 			return e
 		}
-		config, _ := root.data["configuration"].(writeObject)
-		if root.status != http.StatusOK || root.data["version"] != "3.9.5" || config["database"] != "postgres" {
+		if root.status != http.StatusOK || !supportedGateway(root.data) {
 			return &writeError{http.StatusForbidden, "UNSUPPORTED_GATEWAY"}
 		}
 		plan, e := op.resolve(ctx, client)
 		if e != nil {
 			return e
+		}
+		if op.kind == "plugins" {
+			plugins, _ := root.data["plugins"].(writeObject)
+			if !readPluginLoaded(plugins["available_on_server"], writePluginName(op.body, plan.before)) {
+				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
+			}
 		}
 		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision}
 		var proof *store.Proof

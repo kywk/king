@@ -18,6 +18,10 @@ export interface Environment {
   capabilities: string[]
 }
 
+const writablePlugins = new Set<string>()
+export const mayWritePlugin = (name: string) => mayWrite('plugin') && writablePlugins.has(name)
+export const canCreatePlugin = () => mayWrite('plugin') && writablePlugins.size > 0
+
 const identity = shallowRef<Session>()
 const directory = shallowRef<Environment[]>([])
 const current = shallowRef<Environment>()
@@ -93,6 +97,13 @@ export async function loadSession(): Promise<Info | undefined> {
   const info: Info = await (await request(adminUrl())).json()
   if (typeof info.version !== 'string' || !info.version || !info.edition || !['community', 'enterprise'].includes(info.edition)) {
     throw new AccessError(502)
+  }
+  if (info.king_write_supported !== true) {
+    current.value = { ...target, capabilities: target.capabilities.filter(c => !c.endsWith('.write')) }
+  }
+  writablePlugins.clear()
+  for (const [name, loaded] of Object.entries(info.plugins?.available_on_server ?? {})) {
+    if (loaded === true) writablePlugins.add(name)
   }
   return info
 }

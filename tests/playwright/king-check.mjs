@@ -53,6 +53,17 @@ async function checkChanges(client, headers) {
   }
   const unconfirmed = await client.patch(base + '/admin' + path, { headers, data: { retries: 3 } })
   expect(unconfirmed.status()).toBe(428)
+  const available = await client.get(base + '/admin/plugins/enabled').then(r => r.json())
+  expect(available.enabled_plugins).toEqual(['basic-auth', 'cors', 'king-demo', 'rate-limiting'])
+  const cors = await apply('POST', path + '/plugins', { name: 'cors', config: {
+    origins: ['https://portal.example.test'], methods: ['GET'], credentials: false,
+  } }, 201)
+  try {
+    const reread = await client.get(base + '/admin/plugins/' + cors.id).then(r => r.json())
+    expect(reread.config).toMatchObject({ origins: ['https://portal.example.test'], methods: ['GET'], credentials: false })
+  } finally {
+    await apply('DELETE', '/plugins/' + cors.id, undefined, 204)
+  }
   const plugin = await apply('POST', path + '/plugins', { name: 'king-demo', config: {
     message: 'original', labels: ['blue', 'green'], token: 'demo-sensitive-value',
   } }, 201)
@@ -215,6 +226,11 @@ async function checkBrowser(engine) {
     await prod.goto('/prod/king-demo/info')
     await expect(prod.locator('body')).toContainText('1.0.0')
     if (stage === 'all' || stage === 'browser') {
+      await prod.goto('/prod/plugins/select')
+      await expect(prod.getByText('CORS', { exact: true }).first()).toBeVisible()
+      await expect(prod.getByText('Key Authentication', { exact: true })).toHaveCount(0)
+      await prod.goto('/prod/plugins/key-auth/create')
+      await expect(prod.getByText('404', { exact: true })).toBeVisible()
       await prod.goto('/prod/plugins/king-demo/create?serviceId=' + id)
       await prod.getByText('View Advanced Parameters', { exact: true }).click()
       await expect(prod.locator('#config-message')).toBeVisible()

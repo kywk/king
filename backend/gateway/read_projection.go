@@ -36,8 +36,26 @@ func readPluginLoaded(available any, name string) bool {
 	return false
 }
 
+func supportedGateway(obj readObject) bool {
+	cfg, _ := obj["configuration"].(readObject)
+	return obj["version"] == "3.9.5" && cfg["database"] == "postgres"
+}
+
+func manageablePlugins(obj readObject) []string {
+	plugins, _ := obj["plugins"].(readObject)
+	names := []string{}
+	for name := range writeConfigs {
+		if readPluginLoaded(plugins["available_on_server"], name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 func readRoot(obj readObject) readObject {
 	out := readFields(obj, "version edition")
+	out["king_write_supported"] = supportedGateway(obj)
 	if edition, _ := out["edition"].(string); edition == "" {
 		out["edition"] = "community"
 	}
@@ -46,25 +64,28 @@ func readRoot(obj readObject) readObject {
 	}
 	if plugins, ok := obj["plugins"].(readObject); ok {
 		p := readObject{}
-		for _, key := range []string{"available_on_server", "enabled_in_cluster"} {
-			switch entries := plugins[key].(type) {
-			case []any:
-				names := []string{}
-				for _, item := range entries {
-					if name, ok := item.(string); ok && readName.MatchString(name) {
-						names = append(names, name)
-					}
+		flags := readObject{}
+		for _, name := range manageablePlugins(obj) {
+			flags[name] = true
+		}
+		p["available_on_server"] = flags
+		switch entries := plugins["enabled_in_cluster"].(type) {
+		case []any:
+			names := []string{}
+			for _, item := range entries {
+				if name, ok := item.(string); ok && readName.MatchString(name) {
+					names = append(names, name)
 				}
-				p[key] = names
-			case readObject:
-				flags := readObject{}
-				for name := range entries {
-					if readName.MatchString(name) && readPluginLoaded(entries, name) {
-						flags[name] = true
-					}
-				}
-				p[key] = flags
 			}
+			p["enabled_in_cluster"] = names
+		case readObject:
+			enabled := readObject{}
+			for name := range entries {
+				if readName.MatchString(name) && readPluginLoaded(entries, name) {
+					enabled[name] = true
+				}
+			}
+			p["enabled_in_cluster"] = enabled
 		}
 		out["plugins"] = p
 	}
@@ -134,15 +155,7 @@ func (op readOperation) project(obj readObject, origin, prefix string) readObjec
 	case op.path == "/":
 		return readRoot(obj)
 	case op.path == "/plugins/enabled":
-		plugins, _ := obj["plugins"].(readObject)
-		names := []string{}
-		for name := range writeConfigs {
-			if readPluginLoaded(plugins["available_on_server"], name) {
-				names = append(names, name)
-			}
-		}
-		slices.Sort(names)
-		return readObject{"enabled_plugins": names}
+		return readObject{"enabled_plugins": manageablePlugins(obj)}
 	case op.path == "/status":
 		database, _ := obj["database"].(readObject)
 		server, _ := obj["server"].(readObject)

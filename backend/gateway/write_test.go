@@ -59,7 +59,7 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 			t.Error("unexpected forwarded headers")
 		}
 		if r.URL.Path == "/" {
-			fmt.Fprint(w, `{"version":"3.9.5","configuration":{"database":"postgres"}}`)
+			fmt.Fprint(w, `{"version":"3.9.5","plugins":{"available_on_server":{"king-demo":true}},"configuration":{"database":"postgres"}}`)
 			return
 		}
 		if r.Method == "GET" {

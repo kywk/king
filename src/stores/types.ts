@@ -4,6 +4,7 @@ import type { GatewayEdition } from '@/config'
 export type AnyObject = Record<string, any>
 
 export interface Info {
+  king_write_supported?: boolean
   configuration?: {
     database?: string
     node?: {
