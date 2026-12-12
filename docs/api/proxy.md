@@ -1,6 +1,6 @@
 # King BFF 與 Kong Admin API 契約
 
-[OpenAPI](openapi.yaml) 定義 King 自有端點。此處定義 Gateway 代理行為，兩份文件共同構成 B0 規格。首版由部署流程匯入環境與角色，不提供其線上 CRUD。
+[OpenAPI](openapi.yaml) 定義 King 自有端點。此處定義 Gateway 代理行為，兩份文件共同描述 King 管理介面。首版由部署流程匯入環境與角色，不提供其線上 CRUD。
 
 ## 請求與回應
 
@@ -66,6 +66,7 @@ Content-Type: application/json
 | --- | --- | --- |
 | 400 / 415 | INVALID_REQUEST | 顯示欄位錯誤或不支援的內容格式 |
 | 401 / 403 | SESSION_EXPIRED / FORBIDDEN | 要求重新登入或停止未授權操作，禁止自動重送 |
+| 403 | UNSUPPORTED_GATEWAY / UNSUPPORTED_PLUGIN | 停止寫入，核對 Gateway 版本、資料庫模式與外掛載入狀態 |
 | 404 | NOT_FOUND | 區分已消失的資源與未開放端點 |
 | 409 | PREVIEW_CONFLICT | 預覽過期、已消耗、內容或現況不符時重新查詢與預覽 |
 | 428 | CONFIRMATION_REQUIRED | 正式環境缺少確認或刪除識別碼，禁止直接送出 |

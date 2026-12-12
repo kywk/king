@@ -39,13 +39,15 @@ flowchart LR
 
 | 模組 | 必填資訊 | 測試與責任 |
 | --- | --- | --- |
-| `src/extensions/resources/<key>/` | 唯一 key、來源、路由名稱、頁面、讀寫能力、支援版本、請求與回應型別 | 各有獨立查詢、欄位驗證、錯誤與分頁測試 |
-| `src/extensions/navigation/` | 既有導覽群組、順序、標籤、路由名稱、讀取能力 | 避免孤立選單、重名與無權限深層連結 |
-| `src/extensions/plugins/<pluginType>/` | Gateway 外掛名稱、適用 schema 特徵、文件連結、可選的專用表單 | 名稱須匹配已載入類型，未支援的結構不得覆寫 |
-| `src/extensions/shared/` | 共用去敏展示、表單事件、返回位置與能力查詢 | 禁止直接建立指向 Admin API 的網路連線 |
+| `src/extensions/resources/<key>.ts` | 唯一 key、來源、路由名稱、路徑、標題、讀取能力與 read 函式 | 各有獨立查詢、欄位驗證、錯誤與分頁測試 |
+| `src/extensions/registry.ts`、`src/App.vue`、`src/router.ts` | 由同一份資源註冊資料建立側欄及路由，依讀取能力開放 | 避免孤立選單、重名與無權限深層連結 |
+| `src/extensions/plugins/<pluginType>.ts` | Gateway 外掛名稱、文件連結、可選的專用表單 | 名稱須匹配已載入類型，未支援的結構不得覆寫 |
+| `src/extensions/session.ts`、`confirmation.ts` | 工作階段、能力查詢、變更確認及結果不明提示 | 禁止直接建立指向 Admin API 的網路連線 |
 | BFF 操作政策 | 獨立登錄方法、路徑、能力、schema、敏感欄位、父層限制、現況讀取與差異策略 | 依[代理規格](../api/proxy.md)實施，拒絕前端自行擴權 |
 
 以 `services.write` 為例，前端只有在環境回傳此能力時開啟編輯。伺服器另驗證該方法、路徑及資料內容。只有讀取能力時保留清單及詳細頁，隱藏寫入按鈕並阻擋編輯路由。相同能力不得讓其他未登錄路徑自動開放。
+
+目前只讀資源範例為 status 與 king-demo/info。官方外掛選單使用 BFF 根資訊的 plugins.available_on_server，與 GET /plugins/enabled 共用 manageablePlugins，取實際載入與 writeConfigs 的交集。單加前端註冊不會取得寫入權限。新版本須核對 supportedGateway、readConfigKeys、writeConfigs 與實際 schema，另測機密保存和未支援情境。
 
 ## 兩條交付路徑
 

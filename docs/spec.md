@@ -1,5 +1,7 @@
 # King 首版產品規格
 
+本頁定義 K01–K09 的驗收目標。實際開放的頁面、可寫外掛、版本限制及公司驗收缺口見[目前支援範圍](development/handoff.md#已驗證的邊界)。
+
 **交付目標**　平台管理員用熟悉的 Kong Manager OSS 介面管理多套 PostgreSQL 模式的 Gateway，安全操作公司外掛，且能辨別每一次寫入的目標及結果。驗收採 [分批測試案例](development/acceptance.md)。以下描述目標行為，未代表已上線。
 
 ## 核心情境

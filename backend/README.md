@@ -1,6 +1,6 @@
-# King 管理庫
+# King 後端與管理庫
 
-Go module `king/backend` 使用 pgx/v5。只連獨立 PostgreSQL 管理庫。對照[資料模型](../docs/architecture/data.md)與[維運程序](../docs/operations.md)。此模組不啟動 HTTP 服務，也不呼叫 IdP 或 Gateway。
+Go module `king/backend` 使用 pgx/v5。只連獨立 PostgreSQL 管理庫。對照[資料模型](../docs/architecture/data.md)與[維運程序](../docs/operations.md)。本頁說明 store 與 cmd/king-db。HTTP 服務由 [cmd/king](cmd/king/main.go) 啟動，負責[登入](auth/README.md)與[Gateway 代理](../docs/api/proxy.md)。
 
 ## 安裝與測試
 

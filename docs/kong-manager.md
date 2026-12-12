@@ -11,6 +11,8 @@
 - [建置時註冊擴充](adr/0004-compiled-extensions.md)。官方 OSS 的導覽、版面、表單和操作流程是發行驗收基準。品牌、環境標示與必要的寫入確認可調整。
 - 每月自動產生上游差異報告，安全修補優先處理。合併前須通過相容性測試及人工審查。這是維護規格，尚未啟用排程。
 
+以下版本與程式結構屬上游調查。King 的管理 URL 由登入後的環境決定，Consumer 只讀，外掛選單另受後端支援清單限制。最新結果見[B7–B10](development/next.md)。
+
 ## 版本與支援邊界
 
 - [官方 README](https://github.com/Kong/kong-manager#features) 標示 Gateway 3.4 以上隨附 Manager OSS。它直接使用 Admin API，無須另建管理介面資料庫。官方將它定位為本機測試工具，遠端部署須限制管理埠的存取。版本下限無法保證所有後續版本的表單相容性。

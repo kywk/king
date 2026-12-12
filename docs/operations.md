@@ -1,6 +1,12 @@
 # King 發行與維運手冊
 
-[本機演練紀錄](development/delivery.md)與[獨立部署程序](../deploy/release/README.md)分開維護。上線仍須依[驗收案例](development/acceptance.md)放行。排程、內部環境連線及正式發行尚未啟用。
+[歷史基線](development/delivery.md)、[最新演練紀錄](development/next.md)與[獨立部署程序](../deploy/release/README.md)分開維護。上線仍須依[驗收案例](development/acceptance.md)放行。排程、內部環境連線及正式發行尚未啟用。
+
+## 已完成的演練與停寫操作
+
+[隔離演練](../deploy/local/recovery.sh)已驗證管理資料及稽核還原、清除舊登入和預覽。正式環境仍須演練金鑰輪替、核對還原點以後的撤權與稽核、驗證前版映像相容性及復原時間。未決事件目前由 store 提供查詢及補登方法，維運入口與操作驗收見[交接 H2](development/handoff.md)。
+
+緊急停寫時先限制變更流量，清空 KING_WRITE_ENVIRONMENTS 並重建所有 BFF，確認直接寫入回 403。單獨清空 KING_WRITE_RESOURCES 會解除資源限制。完整設定見[部署手冊](../deploy/release/README.md)。
 
 ## 上線前準備
 
@@ -49,7 +55,7 @@
 
 ## 每月上游差異報告
 
-B6 由公司 CI 排程產生報告。安全修補由維護者收到通知後立即評估。排程僅讀取上游、建立受控報告，不自動合併、發布或推送至官方。候選來源可為上游正式標籤、維護分支或 main，逐一固定 SHA。以下範例比較初始基準與抓取後的 main，日後以最近採用的上游基準替換標籤。
+[上游報告流程](../scripts/upstream/README.md)已納入版本庫，待公司私有倉庫啟用排程。安全修補由維護者收到通知後立即評估。排程僅讀取上游、建立受控報告，不自動合併、發布或推送至官方。候選來源可為上游正式標籤、維護分支或 main，逐一固定 SHA。以下範例比較初始基準與抓取後的 main，日後以最近採用的上游基準替換標籤。
 
 ```sh
 git fetch upstream --tags

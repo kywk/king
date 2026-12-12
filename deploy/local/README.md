@@ -1,5 +1,7 @@
 # King B1 本機雙環境
 
+本機回歸使用 DEV 與模擬 PROD。依[快速驗證](../../README.md#king-快速驗證)執行，測試腳本自行啟動及關閉 IdP、BFF、暫存管理庫與 TLS 預覽站。完整案例預期 18 筆成功稽核配對。獨立備份還原演練請見[開發指南](../../DEVELOPMENT.md)。
+
 安裝 Python 3.9 以上及含 Compose 的 Docker Desktop 或 OrbStack，啟動本機 Docker Engine。Compose 需支援 `up --wait` 和 `healthcheck.start_interval`。首次執行需能下載映像或已快取指定摘要。實測使用 Python 3.9.6、Compose v5.5.0。
 
 ## 啟動與驗證

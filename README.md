@@ -1,5 +1,7 @@
 # King
 
+**B1–B10 已完成本機整合，待公司驗收。** 新接手請從[開發交接](docs/development/handoff.md)開始。第一項是補齊模擬 PROD 的瀏覽器確認與刪除流程。各模組驗證方式見[開發指南](DEVELOPMENT.md)。
+
 以 Kong Manager OSS v3.9.0.0 維護的獨立管理介面。從[B7–B10 交付紀錄](docs/development/next.md)、[系統架構](docs/architecture/system.md)、[公司外掛擴充](docs/architecture/extensions.md)或[部署手冊](deploy/release/README.md)開始。公司版只連同源 Go BFF，預設唯讀。
 
 ## King 快速驗證

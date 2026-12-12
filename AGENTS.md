@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-King 以 Kong Manager OSS v3.9.0.0 為基準。從[文件索引](docs/README.md)及[分工任務](docs/development/tasks.md)選取當批必要文件。保留上游前端目錄，新增功能依實作批次放在 `src/extensions/`、`backend/`、`deploy/`。測試資料靠近對應測試，勿放入真實憑證、客戶資料或未去敏的 HTTP 紀錄。
+King 以 Kong Manager OSS v3.9.0.0 為基準。先讀[目前交接與待辦](docs/development/handoff.md)，再從[文件索引](docs/README.md)及[分工任務](docs/development/tasks.md)選取當批必要文件。保留上游前端目錄，新增功能依實作批次放在 `src/extensions/`、`backend/`、`deploy/`。測試資料靠近對應測試，勿放入真實憑證、客戶資料或未去敏的 HTTP 紀錄。
 
 ## Local Development and Verification
 

@@ -1,5 +1,7 @@
 # King 獨立部署
 
+**發行狀態**　[B10](../../docs/development/next.md)已完成本機映像驗證和隔離還原。私有 CI 尚未在公司執行，本機映像 ID 不可充當公司 registry digest。放行前逐項核對[交接 H3–H5](../../docs/development/handoff.md)。
+
 以下指令從儲存庫根目錄執行。需 Docker Engine、Compose v2.30 以上（支援 raw env_file）及受控的私有映像庫。部署端另備外部 TLS 入口、OIDC、獨立 PostgreSQL 管理庫和機密管理服務。此範本不啟動 Kong 或資料庫。
 
 ## 環境開關

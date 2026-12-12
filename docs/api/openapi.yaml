@@ -3,7 +3,7 @@ info:
   title: King 管理 API
   version: 0.1.0
   description: |
-    首版設計契約。所有回應均帶 X-Request-Id 並禁止快取。
+    登入與管理 API 回應帶 X-Request-Id 並禁止快取。容器內部健康檢查不經此 API。
     Kong 原生端點依版本與白名單開放，見 proxy.md，避免將任意路徑建模成通用 API。
 servers:
   - url: /
@@ -129,13 +129,14 @@ paths:
                           type: array
                           uniqueItems: true
                           items: { type: string }
-                          example: [services.read, plugins.read]
+                          description: 依環境與資源政策列出能力，實際寫入另檢查版本、資料庫模式及外掛支援。
+                          example: [services.read, routes.read, plugins.read, consumers.read, status.read, services.write]
         default: { $ref: '#/components/responses/Error' }
   /api/environments/{env}/previews:
     post:
       operationId: previewProductionWrite
       summary: 取得正式環境寫入前的去敏差異，不送出變更
-      description: POST、PUT、PATCH 需提供 body，DELETE 省略 body。送出原始操作時依 proxy.md 攜帶確認標頭。
+      description: POST、PATCH 需提供 body，DELETE 省略 body。送出原始操作時依 proxy.md 攜帶確認標頭。
       parameters:
         - { in: path, name: env, required: true, schema: { $ref: '#/components/schemas/Env' } }
         - $ref: '#/components/parameters/Csrf'
@@ -148,7 +149,7 @@ paths:
               additionalProperties: false
               required: [method, path]
               properties:
-                method: { type: string, enum: [POST, PUT, PATCH, DELETE] }
+                method: { type: string, enum: [POST, PATCH, DELETE] }
                 path: { type: string, description: 相對於 Admin API 根的已登錄路徑，含開頭斜線 }
                 body: { type: object, additionalProperties: true }
             example:

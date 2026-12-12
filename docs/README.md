@@ -1,4 +1,6 @@
-# King 開工文件
+# King 文件索引
+
+**接手入口**　[目前狀態與下一步](development/handoff.md) · [依模組選擇測試](../DEVELOPMENT.md)
 
 **B1–B10 已完成本機整合，尚未放行至公司環境。** [最新進度](development/next.md)及[B1–B6 紀錄](development/delivery.md)列出各批實測、限制與發行條件。使用 [King 快速驗證](../README.md)重建隔離環境。
 
@@ -24,9 +26,14 @@ flowchart LR
   C --> D["B4 受控寫入"]
   D --> E["B5 API 與外掛"]
   E --> F["B6 發行驗證"]
+  F --> G["B7 操作相容性"]
+  G --> H["B8 外掛支援"]
+  H --> I["B9 資源授權"]
+  I --> J["B10 隔離還原及 CI 定義"]
+  J --> K["回歸與公司驗收"]
 ```
 
-B1 從 T1-01 工具鏈與 T1-02 隔離環境平行開始，T1-03 建立雙瀏覽器基線。B2 可提前準備資料庫與身分模擬，完整驗收依賴 B1。批次完成須附實際證據，模擬與公司環境分開列示。
+交付路徑標示各批成果。公司放行仍依[驗收矩陣](development/acceptance.md)與[維運程序](operations.md)判定。
 
 ## 決策紀錄
 
