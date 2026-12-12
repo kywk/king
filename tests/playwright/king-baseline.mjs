@@ -78,6 +78,6 @@ for (const engine of [chromium, webkit]) {
   } finally {
     await browser.close()
     const cleanup = await fetch(api + '/services/' + name, { method: 'DELETE' })
-    if (![204, 404].includes(cleanup.status)) throw Error('Failed to remove test service')
+    expect([204, 404]).toContain(cleanup.status)
   }
 }
