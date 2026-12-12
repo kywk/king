@@ -1,0 +1,15 @@
+FROM golang:1.25-alpine AS build
+WORKDIR /app
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ ./
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /out/ ./cmd/king ./cmd/king-db
+
+FROM alpine:3.23
+RUN apk add --no-cache ca-certificates
+COPY --from=build /out/ /usr/local/bin/
+USER 10001:10001
+EXPOSE 19191
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:19191/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/king"]

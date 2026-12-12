@@ -19,6 +19,7 @@ env:
 
 jobs:
   e2e-tests:
+    if: github.repository == 'Kong/kong-manager'
     strategy:
       matrix:
         suite:

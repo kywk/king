@@ -10,6 +10,7 @@ env:
 
 jobs:
   lint:
+    if: github.repository == 'Kong/kong-manager'
     name: Run lint
     runs-on: ${{ vars.RUNS_ON }}
 
@@ -37,6 +38,7 @@ jobs:
         run: pnpm lint
 
   build-assets:
+    if: github.repository == 'Kong/kong-manager'
     name: Build assets
     runs-on: ${{ vars.RUNS_ON }}
 

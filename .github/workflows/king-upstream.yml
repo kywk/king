@@ -1,0 +1,38 @@
+name: King upstream report
+
+on:
+  schedule:
+    - cron: '17 1 1 * *' # 每月 1 日台北時間 09:17
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: '優先檢查安全修補，指定官方 refs/heads/... 或 refs/tags/...'
+        required: true
+        default: refs/heads/main
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.repository != 'Kong/kong-manager' && github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch official candidate without checking it out
+        env:
+          CANDIDATE: ${{ inputs.candidate || 'refs/heads/main' }}
+        run: |
+          [[ "$CANDIDATE" == refs/heads/* || "$CANDIDATE" == refs/tags/* ]] && git check-ref-format "$CANDIDATE" || exit 1
+          git fetch --no-tags --no-recurse-submodules https://github.com/Kong/kong-manager.git "$CANDIDATE"
+      - name: Generate read-only report
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && 'security' || 'monthly' }}
+        run: |
+          bash scripts/upstream/report.sh FETCH_HEAD "$MODE" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,26 @@
+services:
+  ui:
+    image: ${KING_UI_IMAGE:?set KING_UI_IMAGE}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      bff:
+        condition: service_healthy
+
+  bff:
+    image: ${KING_BFF_IMAGE:?set KING_BFF_IMAGE}
+    restart: unless-stopped
+    env_file:
+      - path: ${KING_BFF_ENV:?set KING_BFF_ENV}
+        format: raw
+    environment:
+      KING_LISTEN: ":19191"
+
+  migrate:
+    profiles: [migration]
+    image: ${KING_BFF_IMAGE:?set KING_BFF_IMAGE}
+    entrypoint: ["/usr/local/bin/king-db"]
+    command: ["migrate"]
+    healthcheck:
+      disable: true
