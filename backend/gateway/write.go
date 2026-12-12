@@ -1,0 +1,370 @@
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"king/backend/store"
+)
+
+type writeObject = map[string]any
+type writeError struct {
+	status int
+	code   string
+}
+
+func (e *writeError) Error() string { return e.code }
+
+var (
+	writeInvalid      = &writeError{400, "INVALID_REQUEST"}
+	writeConflict     = &writeError{409, "PREVIEW_CONFLICT"}
+	writeUpstream     = &writeError{502, "UPSTREAM_ERROR"}
+	writeConfirmation = &writeError{428, "CONFIRMATION_REQUIRED"}
+)
+
+type writeOperation struct {
+	method, path, kind, ref, parent, parentRef string
+	body                                       writeObject
+	submitted                                  json.RawMessage
+	preview, production                        bool
+}
+
+func writeParse(r *http.Request, t store.TargetAccess) (writeOperation, error) {
+	op := writeOperation{production: t.IsProduction}
+	u := r.URL
+	if u.IsAbs() || u.Host != "" || u.EscapedPath() != u.Path || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || r.Header.Get("Content-Encoding") != "" {
+		return op, writeInvalid
+	}
+	for _, h := range []string{"X-HTTP-Method-Override", "X-Method-Override", "X-HTTP-Method", "X-King-Preview", "X-King-Delete-Target", "Content-Type"} {
+		if len(r.Header.Values(h)) > 1 || (strings.Contains(h, "Method") && len(r.Header.Values(h)) > 0) {
+			return op, writeInvalid
+		}
+	}
+	prefix := "/api/environments/" + t.Slug
+	op.preview = u.Path == prefix+"/previews"
+	op.method = r.Method
+	if op.preview {
+		if !t.IsProduction || r.Method != "POST" {
+			return op, writeInvalid
+		}
+	} else {
+		var ok bool
+		op.path, ok = strings.CutPrefix(u.Path, prefix+"/admin")
+		if !ok {
+			return op, writeInvalid
+		}
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
+	if err != nil || len(raw) > 1<<20 {
+		return op, writeInvalid
+	}
+	if op.method == "DELETE" {
+		if len(raw) != 0 {
+			return op, writeInvalid
+		}
+	} else {
+		typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || typ != "application/json" {
+			return op, &writeError{415, "INVALID_REQUEST"}
+		}
+		obj, ok := writeDecode(raw)
+		if !ok {
+			return op, writeInvalid
+		}
+		if op.preview {
+			op.method, _ = obj["method"].(string)
+			op.path, _ = obj["path"].(string)
+			op.body, _ = obj["body"].(writeObject)
+			if (op.method == "DELETE" && len(obj) != 2) || (op.method != "DELETE" && len(obj) != 3) {
+				return op, writeInvalid
+			}
+		} else {
+			op.body = obj
+		}
+		if op.method != "DELETE" && len(op.body) == 0 {
+			return op, writeInvalid
+		}
+	}
+	if !strings.HasPrefix(op.path, "/") {
+		return op, writeInvalid
+	}
+	parts := strings.Split(op.path[1:], "/")
+	for _, p := range parts {
+		if !writeIdentifier(p) {
+			return op, writeInvalid
+		}
+	}
+	if len(parts) >= 3 {
+		op.parent, op.parentRef = parts[0], parts[1]
+		parts = parts[2:]
+		if !(op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || op.parent == "routes" && parts[0] == "plugins") {
+			return op, writeInvalid
+		}
+	}
+	op.kind = parts[0]
+	if op.kind != "services" && op.kind != "routes" && op.kind != "plugins" {
+		return op, writeInvalid
+	}
+	switch op.method {
+	case "POST":
+		if len(parts) != 1 {
+			return op, writeInvalid
+		}
+	case "PATCH", "DELETE":
+		if len(parts) != 2 {
+			return op, writeInvalid
+		}
+		op.ref = parts[1]
+	default:
+		return op, writeInvalid
+	}
+	if !op.preview {
+		if !t.IsProduction && (r.Header.Get("X-King-Preview") != "" || r.Header.Get("X-King-Delete-Target") != "") {
+			return op, writeConflict
+		}
+		if t.IsProduction && (r.Header.Get("X-King-Preview") == "" || op.method == "DELETE" && r.Header.Get("X-King-Delete-Target") == "") {
+			return op, writeConfirmation
+		}
+	}
+	op.submitted, _ = json.Marshal(op.body)
+	return op, nil
+}
+
+type writeClient struct{ base, token string }
+
+var writeHTTP = &http.Client{
+	Transport:     &http.Transport{DisableKeepAlives: true},
+	Timeout:       5 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func writeNewClient(t store.TargetAccess) (writeClient, error) {
+	u, err := url.Parse(t.BaseURL)
+	token := os.Getenv(t.SecretRef)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || strings.ContainsAny(t.BaseURL, "?#") ||
+		!(u.Scheme == "https" || u.Scheme == "http" && (net.ParseIP(u.Hostname()).IsLoopback() || u.Hostname() == "localhost")) ||
+		strings.TrimSpace(token) == "" || strings.ContainsAny(token, "\r\n") {
+		return writeClient{}, writeUpstream
+	}
+	return writeClient{t.BaseURL, token}, nil
+}
+
+type writeResponse struct {
+	status int
+	data   writeObject
+	etag   string
+}
+
+func (c writeClient) call(ctx context.Context, method, path string, body writeObject, etag string) (writeResponse, error) {
+	var out writeResponse
+	var reader io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		reader = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
+	if err != nil {
+		return out, writeUpstream
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if etag != "" && strings.HasPrefix(etag, `"`) && strings.HasSuffix(etag, `"`) {
+		req.Header.Set("If-Match", etag)
+	}
+	res, err := writeHTTP.Do(req)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return out, &writeError{504, "UPSTREAM_TIMEOUT"}
+		}
+		return out, writeUpstream
+	}
+	defer res.Body.Close()
+	out.status = res.StatusCode
+	out.etag = res.Header.Get("ETag")
+	if out.status == 204 {
+		return out, nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20+1))
+	if errors.Is(err, context.DeadlineExceeded) {
+		return out, &writeError{504, "UPSTREAM_TIMEOUT"}
+	}
+	if err != nil || len(raw) > 4<<20 {
+		return out, writeUpstream
+	}
+	out.data, _ = writeDecode(raw)
+	if out.status >= 400 && out.status < 500 && out.status != 401 && out.status != 403 && out.status != 408 {
+		return out, nil
+	}
+	if out.status < 200 || out.status >= 300 || out.data == nil {
+		return out, writeUpstream
+	}
+	return out, nil
+}
+
+func writeRecord(db writeStore, id, outcome string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return db.RecordResult(ctx, id, outcome)
+}
+
+type writeStore interface {
+	Target(context.Context, []byte, string) (store.TargetAccess, error)
+	WithResourceLock(context.Context, string, func(context.Context) error) error
+	SavePreview(context.Context, store.Write, store.Proof) (time.Time, error)
+	BeginWrite(context.Context, store.Write, *store.Proof, store.Intent) error
+	RecordResult(context.Context, string, string) error
+}
+
+func Write(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db *store.Store, key []byte) {
+	writeHandle(w, r, tokenHash, target, db, key)
+}
+
+func writeHandle(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) {
+	id := w.Header().Get("X-Request-Id")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	op, err := writeParse(r, target)
+	var result writeResponse
+	if err == nil {
+		result, err = op.run(r, id, tokenHash, target, db, key)
+	}
+	if err != nil {
+		var failure *writeError
+		switch {
+		case errors.As(err, &failure):
+		case errors.Is(err, store.ErrForbidden):
+			failure = &writeError{403, "FORBIDDEN"}
+		case errors.Is(err, store.ErrConflict):
+			failure = writeConflict
+		default:
+			failure = &writeError{503, "AUDIT_UNAVAILABLE"}
+		}
+		data := writeObject{"kingCode": failure.code, "requestId": id, "message": http.StatusText(failure.status)}
+		if failure.code == "UPSTREAM_ERROR" && result.status >= 400 && result.status < 500 {
+			if code, ok := result.data["code"].(json.Number); ok {
+				data["code"] = code
+			}
+			if fields, ok := result.data["fields"].(writeObject); ok {
+				safe := writeObject{}
+				for field, value := range fields {
+					if writeFields[op.kind][field] != nil && writeEnum("required field missing", "expected a string", "expected an integer", "expected a boolean", "invalid value")(value) {
+						safe[field] = value
+					}
+				}
+				if len(safe) > 0 {
+					data["fields"] = safe
+				}
+			}
+			for _, msg := range []string{"schema violation", "Not found", "UNIQUE violation detected", "invalid primary key"} {
+				if result.data["message"] == msg {
+					data["message"] = msg
+				}
+			}
+		}
+		result = writeResponse{status: failure.status, data: data}
+	}
+	w.WriteHeader(result.status)
+	if result.status != 204 {
+		_ = json.NewEncoder(w).Encode(result.data)
+	}
+}
+
+func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) (result writeResponse, err error) {
+	client, err := writeNewClient(target)
+	if err != nil {
+		return result, err
+	}
+	if id == "" || target.IsProduction && len(key) == 0 {
+		return result, &writeError{503, "AUDIT_UNAVAILABLE"}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	// Serialize aliases and nested writes, including creates that have no ID yet.
+	err = db.WithResourceLock(ctx, "gateway:"+client.base, func(ctx context.Context) error {
+		current, e := db.Target(ctx, tokenHash, target.Slug)
+		if e != nil {
+			return e
+		}
+		if current != target {
+			return writeConflict
+		}
+		plan, e := op.resolve(ctx, client)
+		if e != nil {
+			return e
+		}
+		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision}
+		var proof *store.Proof
+		if target.IsProduction {
+			previewID := r.Header.Get("X-King-Preview")
+			if op.preview {
+				previewID = writePreviewID()
+			}
+			proof = plan.proof(key, previewID, auth, op)
+			if op.preview {
+				expiry, e := db.SavePreview(ctx, auth, *proof)
+				if e != nil {
+					return e
+				}
+				result = writeResponse{status: 200, data: writeObject{"previewId": previewID, "expiresAt": expiry.UTC(), "diff": plan.diff(op)}}
+				if op.method == "DELETE" {
+					result.data["deleteTarget"] = plan.id
+				}
+				return nil
+			}
+			if op.method == "DELETE" && r.Header.Get("X-King-Delete-Target") != plan.id {
+				return writeConflict
+			}
+		}
+
+		result, e = op.submit(ctx, id, db, client, plan, auth, proof)
+		return e
+	})
+	return result, err
+}
+
+func (op writeOperation) submit(ctx context.Context, id string, db writeStore, client writeClient, plan writePlan, auth store.Write, proof *store.Proof) (writeResponse, error) {
+	intent := store.Intent{RequestID: id, Action: op.kind + "." + strings.ToLower(op.method), ResourceID: plan.id}
+	if e := db.BeginWrite(ctx, auth, proof, intent); e != nil {
+		return writeResponse{}, e
+	}
+	result, e := client.call(ctx, op.method, plan.path, op.body, plan.etag)
+	outcome := "succeeded"
+	switch {
+	case e != nil:
+		outcome = "unknown"
+	case result.status >= 400:
+		outcome = "failed"
+	case result.status == 204 && op.method != "DELETE",
+		result.status != 204 && (!writeIdentifier(result.data["id"]) || op.ref != "" && result.data["id"] != plan.id), result.status == 202:
+		outcome = "unknown"
+	default:
+		result.data = writeProject(op.kind, result.data)
+	}
+	if writeRecord(db, id, outcome) != nil && outcome != "unknown" {
+		outcome = "unknown"
+		_ = writeRecord(db, id, outcome)
+	}
+	if outcome == "unknown" {
+		status := 502
+		if e, ok := e.(*writeError); ok && e.status == 504 {
+			status = 504
+		}
+		return result, &writeError{status, "WRITE_OUTCOME_UNKNOWN"}
+	}
+	if outcome == "failed" {
+		return result, &writeError{result.status, "UPSTREAM_ERROR"}
+	}
+	return result, nil
+}
