@@ -118,6 +118,47 @@ async function checkSession() {
   }
 }
 
+async function checkForms(page) {
+  const base = '/api/environments/dev/admin'
+  const client = page.context().request
+  const headers = { Origin: origin, 'X-CSRF-Token': (await client.get('/api/session').then(r => r.json())).csrfToken }
+  async function submit(button, method) {
+    const [response] = await Promise.all([
+      page.waitForResponse(res => res.request().method() === method &&
+        new URL(res.url()).pathname.startsWith(base + '/') && !res.url().includes('/schemas/'), { timeout: 7000 }),
+      page.getByTestId(button).click({ timeout: 5000 }),
+    ])
+    expect(response.status(), button).toBe(method === 'POST' ? 201 : 200)
+    return response.json()
+  }
+  await page.goto('/dev/services/create')
+  await page.getByTestId('gateway-service-name-input').fill('king-form-test')
+  await page.getByTestId('gateway-service-url-input').fill('https://example.test:9443/original')
+  const service = await submit('service-create-form-submit', 'POST')
+  try {
+    expect(service).toMatchObject({ host: 'example.test', port: 9443, path: '/original' })
+    await page.goto('/dev/services/' + service.id + '/edit')
+    await page.getByTestId('gateway-service-name-input').fill('king-form-edit')
+    await submit('service-edit-form-submit', 'PATCH')
+    expect(await client.get(base + '/services/' + service.id).then(r => r.json())).toMatchObject({
+      name: 'king-form-edit', port: 9443, path: '/original',
+    })
+    await page.goto('/dev/routes/create?serviceId=' + service.id)
+    await page.getByTestId('route-form-name').fill('king-form-route')
+    await page.getByTestId('routing-rule-methods').click()
+    await page.locator('.routing-rule-input .methods-input').filter({ hasText: 'GET' }).locator('.k-input-switch').click()
+    const route = await submit('route-create-form-submit', 'POST')
+    try {
+      expect(route.service.id).toBe(service.id)
+      expect(route.methods).toEqual(['GET'])
+    } finally {
+      expect((await client.delete(base + '/routes/' + route.id, { headers })).status()).toBe(204)
+    }
+  } finally {
+    expect((await client.delete(base + '/services/' + service.id, { headers })).status()).toBe(204)
+  }
+}
+
 async function checkBrowser(engine) {
   const browser = await engine.launch()
   try {
@@ -162,6 +203,13 @@ async function checkBrowser(engine) {
     await expect(dev.locator('tbody tr')).toHaveCount(25)
     await dev.getByTestId('next-button').click()
     await expect(dev.getByTestId('previous-button')).toBeEnabled()
+    await dev.goto('/dev/consumers')
+    await expect(dev.locator('tbody')).toContainText('alice')
+    await dev.goto('/dev/consumers/33333333-3333-4333-8333-333333333333')
+    await expect(dev.locator('body')).toContainText('alice')
+    await dev.goto('/dev/consumers/create')
+    await expect(dev.getByText('404', { exact: true })).toBeVisible()
+    if (engine === chromium && ['all', 'browser'].includes(stage)) await checkForms(dev)
     await prod.goto('/prod/status')
     await expect(prod.locator('body')).toContainText('Reachable')
     await prod.goto('/prod/king-demo/info')

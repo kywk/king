@@ -86,5 +86,5 @@ if [[ "${1:-all}" = all ]]; then
     SELECT count(*) FROM audit_event i JOIN audit_event r USING (request_id)
     WHERE i.phase='intent' AND r.phase='result' AND r.outcome='succeeded'")
   echo "Audited changes: $pairs"
-  [[ "$pairs" = 11 ]]
+  [[ "$pairs" = 16 ]]
 fi
