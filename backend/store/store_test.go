@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"os"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestRejectsAmbiguousImports(t *testing.T) {
@@ -122,26 +124,41 @@ func TestManagementLifecycle(t *testing.T) {
 	if err = s.BeginWrite(ctx, w, &p, Intent{"bad", "invalid action", "id"}); err == nil {
 		t.Fatal("invalid audit accepted")
 	}
-	results := make(chan error, 2)
-	for range 2 {
-		go func() { results <- s.BeginWrite(ctx, w, &p, Intent{"req", "service.update", "id"}) }()
+	peerPool, err := pgxpool.NewWithConfig(ctx, s.db.Config())
+	must(err)
+	peer := &Store{peerPool}
+	defer peer.Close()
+	must(peerPool.Ping(ctx))
+
+	// Distinct request IDs keep audit uniqueness from masking preview reuse.
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	ids := [2]string{"req-a", "req-b"}
+	var results [2]error
+	for i, client := range []*Store{s, peer} {
+		wg.Go(func() {
+			<-start
+			results[i] = client.BeginWrite(ctx, w, &p, Intent{ids[i], "service.update", "id"})
+		})
 	}
-	first, second := <-results, <-results
-	if first != nil {
-		first, second = second, first
+	close(start)
+	wg.Wait()
+	winner := 0
+	if results[0] != nil {
+		winner = 1
 	}
-	must(first)
-	if !errors.Is(second, ErrConflict) {
-		t.Fatal("reused preview", second)
+	if results[winner] != nil || !errors.Is(results[1-winner], ErrConflict) {
+		t.Fatalf("want one success and one preview conflict, got %v", results)
 	}
-	must(s.RecordResult(ctx, "req", "unknown"))
+	req := ids[winner]
+	must(s.RecordResult(ctx, req, "unknown"))
 	pending, err := s.Unresolved(ctx, 0)
 	must(err)
-	if len(pending) != 1 {
+	if len(pending) != 1 || pending[0].RequestID != req {
 		t.Fatal(pending)
 	}
-	must(s.Reconcile(ctx, "req", "succeeded"))
-	events, err := s.Audit(ctx, "req")
+	must(s.Reconcile(ctx, req, "succeeded"))
+	events, err := s.Audit(ctx, req)
 	must(err)
 	if len(events) != 3 {
 		t.Fatal(events)
@@ -155,6 +172,9 @@ func TestManagementLifecycle(t *testing.T) {
 	if _, err = s.Import(ctx, revoke, o); !errors.Is(err, ErrNoAdmin) {
 		t.Fatal("removed last admin", err)
 	}
+	unused := Proof{b, b, a, "v1"}
+	_, err = peer.SavePreview(ctx, w, unused)
+	must(err)
 	revoke.Grants = revoke.Grants[:1]
 	_, err = s.Import(ctx, revoke, o)
 	must(err)
@@ -165,6 +185,17 @@ func TestManagementLifecycle(t *testing.T) {
 	}
 	if _, err = s.Target(ctx, a, "prod"); !errors.Is(err, ErrForbidden) {
 		t.Fatal(err)
+	}
+	intent := Intent{"revoked", "service.update", "id"}
+	if err = peer.BeginWrite(ctx, w, &unused, intent); !errors.Is(err, ErrForbidden) {
+		t.Fatal("confirmation after revocation", err)
+	}
+	revoke.Version++
+	revoke.Grants[0].Revoked = new(bool)
+	_, err = s.Import(ctx, revoke, o)
+	must(err)
+	if err = peer.BeginWrite(ctx, w, &unused, intent); !errors.Is(err, ErrConflict) {
+		t.Fatal("old preview after grant restoration", err)
 	}
 	must(s.Logout(ctx, a))
 	if _, err = s.Session(ctx, a); !errors.Is(err, ErrUnauthorized) {
