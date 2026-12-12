@@ -12,7 +12,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ConsumerConfigCard, type EntityRow } from '@kong-ui-public/entities-consumers'
+import { ConsumerConfigCard } from '@kong-ui-public/entities-consumers'
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 
@@ -23,15 +23,17 @@ defineOptions({
 const route = useRoute()
 const { t } = useI18n()
 const id = computed(() => route.params.id as string)
-const consumer = ref<EntityRow>()
-const titleName = computed(() => consumer.value?.id === id.value ? consumer.value.username ?? consumer.value.custom_id : '')
+const consumer = ref<{ id: string, username: string }>()
+const titleName = computed(() => consumer.value?.id === id.value ? consumer.value.username : '')
 const config = useDetailGeneralConfig()
 const consumerDetailConfig = computed(() => ({
   ...config,
   entityId: id.value,
 }))
 
-const onFetchSuccess = (entity: EntityRow) => {
-  consumer.value = entity
+const onFetchSuccess = (entity: Record<string, unknown>) => {
+  if (entity.id === id.value) {
+    consumer.value = { id: id.value, username: typeof entity.username === 'string' ? entity.username : id.value }
+  }
 }
 </script>
