@@ -18,7 +18,8 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { AppLayout, type SidebarPrimaryItem } from '@kong-ui-public/app-layout'
 import SessionControls from './extensions/SessionControls.vue'
-import { canOpen } from './extensions/session'
+import { registry } from './extensions/registry'
+import { canOpen, hasCapability } from './extensions/session'
 import NavbarLogo from '@/components/NavbarLogo.vue'
 import MakeAWish from '@/components/MakeAWish.vue'
 
@@ -49,7 +50,13 @@ const sidebarItems = computed<Array<SidebarPrimaryItem>>(() => [
     key: 'Plugins',
     active: route.meta?.entity === 'plugin',
   },
-].filter(item => canOpen(item.to.name)))
+  ...registry.resources.map(({ key, name, title }) => ({
+    key,
+    name: title,
+    to: { name },
+    active: route.name === name,
+  })),
+].filter(item => canOpen(item.to.name) || registry.canOpen(item.to.name, hasCapability)))
 </script>
 
 <style scoped lang="scss">

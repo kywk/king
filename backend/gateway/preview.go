@@ -1,0 +1,256 @@
+package gateway
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"reflect"
+	"slices"
+
+	"king/backend/store"
+)
+
+type writePlan struct {
+	id, path, etag string
+	before, scope  writeObject
+}
+
+func (c writeClient) lookup(ctx context.Context, kind, ref string, absent bool) (writeResponse, error) {
+	res, err := c.call(ctx, "GET", "/"+kind+"/"+ref, nil, "")
+	if err != nil {
+		return res, err
+	}
+	if res.status == 404 {
+		if absent {
+			return writeResponse{}, nil
+		}
+		return res, &writeError{404, "NOT_FOUND"}
+	}
+	if res.status != 200 || !writeIdentifier(res.data["id"]) || (res.data["id"] != ref && res.data["name"] != ref && !(kind == "plugins" && res.data["instance_name"] == ref)) {
+		return res, writeUpstream
+	}
+	if absent {
+		return res, writeConflict
+	}
+	return res, nil
+}
+
+func writeRef(obj writeObject, k string) string {
+	rel, _ := obj[k].(writeObject)
+	id, _ := rel["id"].(string)
+	return id
+}
+
+// Only accept an absence proof from a complete collection at the requested scope.
+func (op writeOperation) pluginAbsent(ctx context.Context, c writeClient, path string) error {
+	res, err := c.call(ctx, "GET", path, nil, "")
+	if err != nil {
+		return err
+	}
+	rows, ok := res.data["data"].([]any)
+	if res.status != 200 || !ok || res.data["next"] != nil || res.data["offset"] != nil {
+		return writeUpstream
+	}
+	for _, row := range rows {
+		p, ok := row.(writeObject)
+		if !ok || !writeIdentifier(p["name"]) {
+			return writeUpstream
+		}
+		if p["name"] == op.body["name"] && p["consumer"] == nil && writeRef(p, "route") == writeRef(op.body, "route") && writeRef(p, "service") == writeRef(op.body, "service") {
+			return writeConflict
+		}
+	}
+	return nil
+}
+
+func (op writeOperation) resolve(ctx context.Context, c writeClient) (writePlan, error) {
+	plan := writePlan{path: "/" + op.kind, scope: writeObject{}}
+	if op.ref != "" {
+		res, err := c.lookup(ctx, op.kind, op.ref, false)
+		if err != nil {
+			if e, ok := err.(*writeError); ok && e.status == 404 && !op.preview && op.production {
+				return plan, writeConflict
+			}
+			return plan, err
+		}
+		plan.before, plan.etag = res.data, res.etag
+		plan.id = res.data["id"].(string)
+		plan.path += "/" + plan.id
+	}
+	if !op.validate(plan.before) {
+		return plan, writeInvalid
+	}
+	for _, k := range []string{"service", "route"} {
+		kind := k + "s"
+		ref := writeRef(op.body, k)
+		current := writeRef(plan.before, k)
+		scoped := op.parent == kind
+		if scoped {
+			ref = op.parentRef
+		}
+		if plan.before[k] != nil && !writeIdentifier(current) {
+			return plan, writeUpstream
+		}
+		if ref == "" {
+			ref = current
+		}
+		if ref == "" {
+			continue
+		}
+		if !writeIdentifier(ref) {
+			return plan, writeInvalid
+		}
+		parent, err := c.lookup(ctx, kind, ref, false)
+		if err != nil {
+			return plan, err
+		}
+		id := parent.data["id"].(string)
+		plan.scope[k] = parent.data
+		if scoped || op.kind == "plugins" {
+			if op.ref != "" && current != id {
+				return plan, writeConflict
+			}
+			if _, provided := op.body[k]; provided && writeRef(op.body, k) != id {
+				return plan, writeInvalid
+			}
+		}
+		if op.method == "POST" || writeRef(op.body, k) != "" {
+			op.body[k] = writeObject{"id": id}
+		}
+		if scoped && op.method == "POST" {
+			plan.path = "/" + kind + "/" + id + "/" + op.kind
+		}
+	}
+	if op.kind == "plugins" && writeRef(op.body, "route") != "" && writeRef(op.body, "service") != "" {
+		return plan, writeInvalid
+	}
+	if op.method == "POST" {
+		plan.id = op.body["name"].(string)
+		if op.kind == "plugins" {
+			if err := op.pluginAbsent(ctx, c, plan.path); err != nil {
+				return plan, err
+			}
+			for _, k := range []string{"service", "route"} {
+				if id := writeRef(op.body, k); id != "" {
+					plan.id += ":" + k + ":" + id
+				}
+			}
+			if len(plan.id) > 256 {
+				return plan, writeInvalid
+			}
+		} else if _, err := c.lookup(ctx, op.kind, plan.id, true); err != nil {
+			return plan, err
+		}
+	}
+	if op.kind == "plugins" && op.method == "PATCH" && op.body["config"] != nil {
+		cfg := op.body["config"].(writeObject)
+		old, ok := plan.before["config"].(writeObject)
+		if !ok {
+			return plan, writeInvalid
+		}
+		// Kong can replace config as a unit. Only restore validated, known values.
+		name := writePluginName(op.body, plan.before)
+		for k, v := range old {
+			if _, provided := cfg[k]; provided || v == nil {
+				continue
+			}
+			check := writeConfigs[name][k]
+			if name == "rate-limiting" && writeRedisDefault(k, v) {
+				continue
+			}
+			if check == nil || !check(v) {
+				return plan, writeInvalid
+			}
+			cfg[k] = v
+		}
+	}
+	return plan, nil
+}
+
+func writePreviewID() string {
+	var b [32]byte
+	rand.Read(b[:])
+	return "p_" + base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+func (p writePlan) proof(key []byte, id string, auth store.Write, op writeOperation) *store.Proof {
+	mac := func(domain string, values ...any) []byte {
+		h := hmac.New(sha256.New, key)
+		h.Write([]byte("king.preview.v1." + domain))
+		_ = json.NewEncoder(h).Encode(values)
+		return h.Sum(nil)
+	}
+	return &store.Proof{
+		KeyVersion: base64.RawURLEncoding.EncodeToString(mac("key")[:12]),
+		IDHash:     mac("id", id),
+		RequestMAC: mac("request", auth, op.method, op.path, p.path, p.id, op.submitted, op.body),
+		BeforeMAC:  mac("before", p.before, p.scope, p.etag),
+	}
+}
+
+func (p writePlan) diff(op writeOperation) []writeObject {
+	changes := []writeObject{}
+	var walk func(string, writeObject, writeObject)
+	walk = func(prefix string, before, after writeObject) {
+		fields := after
+		if op.method == "DELETE" {
+			fields = before
+		}
+		keys := make([]string, 0, len(fields))
+		for k := range fields {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			path := prefix + "/" + k
+			a, exists := before[k]
+			b, present := after[k]
+			if exists == present && reflect.DeepEqual(a, b) {
+				continue
+			}
+			if path == "/config" {
+				old, _ := a.(writeObject)
+				next, _ := b.(writeObject)
+				walk(path, old, next)
+				continue
+			}
+			if prefix == "" && k != "id" && writeFields[op.kind][k] == nil {
+				continue
+			}
+			if prefix == "/config" && writeConfigs[writePluginName(op.body, p.before)][k] == nil {
+				continue
+			}
+			change := writeObject{"path": path, "op": "replace"}
+			if !exists {
+				change["op"] = "add"
+			} else {
+				change["before"] = p.visible(op, prefix, k, a)
+			}
+			if !present {
+				change["op"] = "remove"
+			} else {
+				change["after"] = p.visible(op, prefix, k, b)
+			}
+			changes = append(changes, change)
+		}
+	}
+	walk("", p.before, op.body)
+	return changes
+}
+
+func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
+	check := writeFields[op.kind][k]
+	if k == "id" {
+		check = writeIdentifier
+	}
+	if prefix == "/config" {
+		check = writeConfigs[writePluginName(op.body, p.before)][k]
+	}
+	if k == "token" || k == "headers" || check == nil || !check(v) {
+		return "[REDACTED]"
+	}
+	return v
+}

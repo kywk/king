@@ -3,7 +3,8 @@ import {
 } from 'vue-router'
 
 import { config } from 'config'
-import { canOpen } from './extensions/session'
+import { registry } from './extensions/registry'
+import { canOpen, hasCapability } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [
   // overview page
@@ -473,8 +474,11 @@ export const router = createRouter({
   routes,
 })
 
+registry.install(router)
+
 router.beforeEach((to) => {
-  if (!canOpen(String(to.name))) {
+  const name = String(to.name)
+  if (!canOpen(name) && !registry.canOpen(name, hasCapability)) {
     return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
   }
 })
