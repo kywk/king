@@ -9,17 +9,20 @@ on:
 
 jobs:
   build:
+    if: github.repository == 'Kong/kong-manager'
     name: Build
     uses: ./.github/workflows/.reusable_build.yml
     secrets: inherit
 
   build-and-push-test-image-oss:
+    if: github.repository == 'Kong/kong-manager'
     name: Build and Push Test Image to GHCR - OSS
     uses: ./.github/workflows/.reusable_test_image.yml
     needs: build
     secrets: inherit
 
   build-and-push-test-image-ee:
+    if: github.repository == 'Kong/kong-manager'
     name: Build and Push Test Image to GHCR - EE
     uses: ./.github/workflows/.reusable_test_image.yml
     needs: build
@@ -28,6 +31,7 @@ jobs:
       enterprise: true
 
   e2e-tests-oss:
+    if: github.repository == 'Kong/kong-manager'
     name: E2E Tests - OSS
     needs: build-and-push-test-image-oss
     uses: ./.github/workflows/.reusable_e2e_tests_oss.yml
@@ -36,6 +40,7 @@ jobs:
     secrets: inherit
 
   e2e-tests-ee:
+    if: github.repository == 'Kong/kong-manager'
     name: E2E Tests - EE
     needs: build-and-push-test-image-ee
     uses: ./.github/workflows/.reusable_e2e_tests_ee.yml

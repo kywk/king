@@ -11,7 +11,8 @@ jobs:
     name: Backport
     runs-on: ${{ vars.RUNS_ON }}
     if: >
-      github.event.pull_request.merged
+      github.repository == 'Kong/kong-manager'
+      && github.event.pull_request.merged
       && (
         github.event.action == 'closed'
         || (

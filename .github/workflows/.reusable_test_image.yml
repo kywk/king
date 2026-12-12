@@ -21,6 +21,7 @@ on:
 
 jobs:
   build-and-push-test-image:
+    if: github.repository == 'Kong/kong-manager'
     name: Build and push test image
     runs-on: ${{ vars.RUNS_ON }}
     permissions:
