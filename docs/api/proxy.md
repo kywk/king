@@ -15,6 +15,8 @@
 | 原生路徑 | 方法與能力示例 | 行為 |
 | --- | --- | --- |
 | `/` | GET，已授權的環境初始讀取 | 只投影版本、edition、必要的 configuration.database、role 與 plugins.available_on_server、enabled_in_cluster，缺失的概覽欄位顯示不可用 |
+| `/status` | GET status.read | 投影資料庫連線狀態與請求總數 |
+| `/king-demo/info` | GET king-demo.read | 限指定測試環境，投影外掛名稱及版本 |
 | `/services` | GET services.read、POST services.write | 查詢接受經驗證的 size、offset 及已登錄篩選條件，新增驗證目標不存在 |
 | `/services/{id}` | GET services.read、PATCH 或 DELETE services.write | 名稱與 ID 解析為固定資源 ID 再確認 |
 | `/schemas/plugins/{plugin}` | GET plugins.read | 僅限已載入且允許顯示的外掛類型，保留表單需要的 schema，禁止回傳敏感預設值 |

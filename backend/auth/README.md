@@ -21,7 +21,7 @@ env -u GOROOT go run ./cmd/king
 
 - 可用 Go duration 設定 `KING_LOGIN_TTL`（預設 5m）、`KING_SESSION_TTL`（8h）與 `KING_IDLE_TTL`（30m）。每五分鐘清除過期登入交易與預覽。
 - 登入使用一次性 state、瀏覽器綁定 Cookie、nonce 和 AES-GCM 加密的 PKCE verifier。同一瀏覽器新登入會取代上一筆登入綁定。
-- `returnTo` 預設為環境選擇頁 `/`，另開放 `/{env}/` 及 services、routes、plugins 列表。回呼重新查核目標授權，無法確認時回到選擇頁。
+- `returnTo` 預設為環境選擇頁 `/`，另開放 `/{env}/` 及 uiPath 允許的 Services、Routes、Plugins 深層連結、status 與 king-demo/info。回呼重新查核目標授權，無法確認時回到選擇頁。
 - Cookie 內含隨機識別碼與簽章保護的閒置期限。通過驗證後更新期限，資料庫以穩定的識別碼摘要檢查絕對期限、撤銷與有效授權。以 `GET /api/session` 取得 CSRF Token，變更需帶相同 Origin 與 `X-CSRF-Token`。登出撤銷本站工作階段及未使用預覽。
 
 ## Gateway 接點

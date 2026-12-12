@@ -2,6 +2,12 @@
 
 以下指令從儲存庫根目錄執行。需 Docker Engine、Compose v2.30 以上（支援 raw env_file）及受控的私有映像庫。部署端另備外部 TLS 入口、OIDC、獨立 PostgreSQL 管理庫和機密管理服務。此範本不啟動 Kong 或資料庫。
 
+## 環境開關
+
+BFF 預設唯讀。KING_WRITE_ENVIRONMENTS 僅填審核通過的環境 slug，半形逗號分隔且不留空白，例如 dev,uat。正式環境標記由管理庫決定，任何寫入仍要通過 Gateway 版本與資料庫模式檢查。緊急停寫先阻斷變更流量，清空此值並重建全部 BFF，驗證拒絕寫入後再開放唯讀。停寫不撤銷已完成的 Gateway 變更。
+
+KING_DEMO_ENVIRONMENTS 僅控制範例資訊頁與 GET /king-demo/info，未安裝測試外掛請留空。這個設定不安裝外掛，也不控制 /plugins 的寫入授權。
+
 ## 檢查與建置
 
 只檢查範本可先執行下列指令。預期無輸出並回傳 0，不會拉取或建置映像檔。
@@ -10,7 +16,7 @@
 docker compose -f deploy/release/compose.yaml --env-file deploy/release/release.env.example --profile migration config -q
 ```
 
-待整合 `backend/cmd/king` 和[同源啟動流程](../../docs/architecture/system.md)後，在乾淨的 CI checkout 執行。由 CI 設定 `REGISTRY` 為公司私有專案路徑（不含協定和尾斜線）。任一步失敗即停止。
+依[同源啟動流程](../../docs/architecture/system.md)配置入口。在乾淨的 CI checkout 執行。由 CI 設定 `REGISTRY` 為公司私有專案路徑（不含協定和尾斜線）。任一步失敗即停止。
 
 ```sh
 set -eu

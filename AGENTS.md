@@ -8,6 +8,8 @@ King 以 Kong Manager OSS v3.9.0.0 為基準。從[文件索引](docs/README.md)
 
 依 [King B1 官方前端基線](README.md#king-b1-官方前端基線) 使用 Node.js 18.20.4 與 pnpm 9.9.0。在根目錄依序執行 `HUSKY=0 pnpm install --frozen-lockfile`、`pnpm --dir tests/playwright install --frozen-lockfile`、`pnpm lint`、`pnpm build`。四步實測退出碼均為 0。重現基線時不得升級套件或改寫任一鎖檔。
 
+公司版由根目錄執行 [README](README.md) 的隔離測試流程。單一模組先驗證受影響範圍，跨層整合才跑 `env -u GOROOT KING_FULL_TEST=1 bash deploy/local/check.sh all`。勿將原版批次清除測試指到共用環境。
+
 For documentation changes, run `ls -la` from the workspace root to check referenced paths and preview the Markdown to verify headings and links.
 
 When introducing a toolchain, document its prerequisites, installation steps, and exact commands in `README.md`. Run each command from a clean checkout and record the expected result. Update this guide with the verified commands.

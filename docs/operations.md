@@ -1,6 +1,6 @@
 # King 發行與維運手冊
 
-此為待實作及演練的操作規格。版本放行以[驗收案例](development/acceptance.md)和[批次紀錄](development/plan.md)為準。排程、內部環境連線及正式發行尚未啟用。
+[本機演練紀錄](development/delivery.md)與[獨立部署程序](../deploy/release/README.md)分開維護。上線仍須依[驗收案例](development/acceptance.md)放行。排程、內部環境連線及正式發行尚未啟用。
 
 ## 上線前準備
 

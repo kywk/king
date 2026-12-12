@@ -1,6 +1,16 @@
 # 管理端點與公司外掛擴充指南
 
-首版只在建置時載入管理介面擴充。沿用官方 Vue 3、Vue Router、Kongponents 與設計變數。既有頁面只新增必要接點，不複製整套元件庫。以下為 B3 至 B5 的設計契約，路徑尚待建立。
+首版只在建置時載入管理介面擴充。沿用官方 Vue 3、Vue Router、Kongponents 與設計變數。既有頁面只新增必要接點，不複製整套元件庫。目前可參照 src/extensions/registry.ts、resources/status.ts、resources/king-demo.ts 與 plugins/king-demo.ts。
+
+## King Demo 操作
+
+在測試環境從 Service 或 Route 開啟 Plugins，選取 king-demo，在 View Advanced Parameters 展開 message 與 labels。只使用測試值。正式標記的測試環境會先顯示預覽。取消後重新開啟原資源，確認沒有新增實例。此範例不支援 Consumer。
+
+## 增加下一個端點
+
+1. 在 backend/gateway/read.go 限定方法、路徑與參數，read_projection.go 限定可回傳欄位。於 backend/cmd/king/main.go 加入環境開關及能力，同步 backend/auth/oidc.go 的登入返回路徑。
+2. 在 src/extensions/resources 新增資料轉換器並註冊。以 registry.spec.ts 驗證路由衝突、缺少權限與回應格式不符。
+3. 新外掛先核對實際 schema 和作用域。在後端同步讀取投影、write_fields.go 允許欄位及敏感欄位保存規則。用測試 Gateway 走新增、局部修改、重讀、刪除，再決定是否需要專用表單。
 
 ## 官方介面的整合點
 

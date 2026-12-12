@@ -1,6 +1,6 @@
 # King 開工文件
 
-**B0 已交付設計。下一批 B1 重現官方操作基線。** 本機保留 Kong Manager OSS v3.9.0.0，目標搭配 Gateway OSS 3.9.5。公司 UI、Go BFF、管理庫及發行流程尚未實作。
+**B1–B6 已完成本機整合，尚未放行至公司環境。** [交付紀錄](development/delivery.md)列出各批實測、限制與發行條件。使用 [King 快速驗證](../README.md)重建隔離環境。
 
 ## 依角色開始
 

@@ -1,6 +1,6 @@
 # Kong Manager OSS 支援現況與擴充評估
 
-查核日期為 2026-12-13。已完成本機原始碼匯入，尚未進行 Gateway 整合測試。名詞見[詞彙表](../GLOSSARY.md)。
+查核日期為 2026-12-13。已匯入官方原始碼並在兩套隔離的 Gateway OSS 3.9.5 完成[整合測試](development/delivery.md)。名詞見[詞彙表](../GLOSSARY.md)。
 
 ## 已確認的範圍
 
