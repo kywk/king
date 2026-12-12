@@ -1,6 +1,6 @@
 # King 開工文件
 
-**B1–B6 已完成本機整合，尚未放行至公司環境。** [交付紀錄](development/delivery.md)列出各批實測、限制與發行條件。使用 [King 快速驗證](../README.md)重建隔離環境。
+**B1–B10 已完成本機整合，尚未放行至公司環境。** [最新進度](development/next.md)及[B1–B6 紀錄](development/delivery.md)列出各批實測、限制與發行條件。使用 [King 快速驗證](../README.md)重建隔離環境。
 
 ## 依角色開始
 

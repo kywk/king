@@ -14,7 +14,9 @@
 
 | 原生路徑 | 方法與能力示例 | 行為 |
 | --- | --- | --- |
-| `/` | GET，已授權的環境初始讀取 | 只投影版本、edition、必要的 configuration.database、role 與 plugins.available_on_server、enabled_in_cluster，缺失的概覽欄位顯示不可用 |
+| `/` | GET，已授權的環境初始讀取 | 包含版本、edition、configuration.database、role、enabled_in_cluster 與 king_write_supported。plugins.available_on_server 僅列出已載入且實作寫入契約的外掛 |
+| `/consumers`、`/consumers/{id}` | GET consumers.read | 唯讀，回傳 id、username、tags、created_at，不含憑證或 custom_id |
+| `/plugins/enabled` | GET plugins.read | 由 Gateway 根資訊及 King 寫入契約推算，enabled_plugins 依名稱排序。使用者需另外具備 plugins.write 才可變更 |
 | `/status` | GET status.read | 投影資料庫連線狀態與請求總數 |
 | `/king-demo/info` | GET king-demo.read | 限指定測試環境，投影外掛名稱及版本 |
 | `/services` | GET services.read、POST services.write | 查詢接受經驗證的 size、offset 及已登錄篩選條件，新增驗證目標不存在 |

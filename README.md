@@ -1,6 +1,6 @@
 # King
 
-以 Kong Manager OSS v3.9.0.0 維護的獨立管理介面。從[交付紀錄](docs/development/delivery.md)、[系統架構](docs/architecture/system.md)、[公司外掛擴充](docs/architecture/extensions.md)或[部署手冊](deploy/release/README.md)開始。公司版只連同源 Go BFF，預設唯讀。
+以 Kong Manager OSS v3.9.0.0 維護的獨立管理介面。從[B7–B10 交付紀錄](docs/development/next.md)、[系統架構](docs/architecture/system.md)、[公司外掛擴充](docs/architecture/extensions.md)或[部署手冊](deploy/release/README.md)開始。公司版只連同源 Go BFF，預設唯讀。
 
 ## King 快速驗證
 
@@ -18,7 +18,7 @@ trap 'python3 deploy/local/lab.py down' EXIT
 env -u GOROOT KING_FULL_TEST=1 bash deploy/local/check.sh all
 ```
 
-請將上述命令放在獨立 Bash 腳本或子 Shell 執行，讓 EXIT 清理生效。預期兩套 Kong 3.9.5、Go 測試及 Chromium、WebKit 通過，最後顯示 `Audited changes: 11`。如需單驗停寫，在實驗環境運行期間使用 `env -u GOROOT bash deploy/local/check.sh read`。測試程序會自行關閉，長駐服務請參考[部署手冊](deploy/release/README.md)。
+請將上述命令放在獨立 Bash 腳本或子 Shell 執行，讓 EXIT 清理生效。預期兩套 Kong 3.9.5、Go 測試及 Chromium、WebKit 通過，最後顯示 `Audited changes: 18`。如需單驗停寫，在實驗環境運行期間使用 `env -u GOROOT bash deploy/local/check.sh read`。測試程序會自行關閉，長駐服務請參考[部署手冊](deploy/release/README.md)。
 
 > 以下保留上游說明，描述官方原版。公司版請勿依原版指示對外開放 Admin API，亦勿在共享 Gateway 執行官方清除資料的測試。
 
