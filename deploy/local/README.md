@@ -30,3 +30,11 @@ python3 deploy/local/lab.py check
 python3 deploy/local/lab.py reset dev
 python3 deploy/local/lab.py down
 ```
+
+## B5 隔離測試外掛
+
+DEV 與模擬 PROD 以唯讀方式掛載 [king-demo](plugins/king-demo/)，並設定 `KONG_PLUGINS=bundled,king-demo`。環境載入外掛後，無須建立實例即可呼叫 Admin API 的 `GET /king-demo/info`，預期回傳 HTTP 200 與 `{"name":"king-demo","version":"1.0.0"}`。
+
+可透過 `GET /schemas/plugins/king-demo` 檢查 [schema](plugins/king-demo/schema.lua)。實例可套用於全域、Service 或 Route，不支援 Consumer。`config.message` 是字串，預設為 `Hello from King`。`config.labels` 是有序字串陣列，預設為空陣列。
+
+`config.token` 是選填的敏感字串，僅可使用假資料。外掛不記錄設定，資訊端點也不回傳設定。請勿假設 OSS 會加密儲存或遮罩 Admin API 的設定回應。此示範僅供 [B5 開發回歸](../../docs/development/acceptance.md)，公司外掛仍須另行驗收。
