@@ -10,6 +10,11 @@
       <span class="title">{{ pluginMeta[pluginType]?.name ?? pluginType }}</span>
     </template>
     <HeaderBackButton entity="plugin" />
+    <HeaderEditButton
+      v-if="mayWrite('plugin')"
+      entity="plugin"
+      :route-options="{ query: route.query }"
+    />
   </PageHeader>
   <PluginConfigCard
     :config="pluginDetailConfig"
@@ -23,7 +28,7 @@ import { computed, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 import { PluginConfigCard, PluginIcon } from '@kong-ui-public/entities-plugins'
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
-import { canRead } from '@/extensions/session'
+import { canRead, mayWrite } from '@/extensions/session'
 import { pluginMeta } from '@/pages/plugins/PluginMeta'
 
 defineOptions({

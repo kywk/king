@@ -3,7 +3,8 @@ import axios, {
   type CreateAxiosDefaults,
   type AxiosRequestConfig,
 } from 'axios'
-import { hasCapability } from '@/extensions/session'
+import { confirmWrite, reportUnknown, type Preview } from '@/extensions/confirmation'
+import { dirty, environment, environmentLabel, hasCapability, saving, session } from '@/extensions/session'
 import { config } from 'config'
 
 const adminApiUrl = config.ADMIN_API_URL
@@ -11,17 +12,64 @@ const adminApiUrl = config.ADMIN_API_URL
 // Shared by the app and the official entities-shared injection point.
 export function createAdminClient(options: CreateAxiosDefaults = {}) {
   const client = axios.create({ timeout: 30000, ...options })
-  client.interceptors.request.use((request) => {
+  const dispatch = axios.getAdapter(client.defaults.adapter)
+  client.defaults.adapter = async (request) => {
     const url = new URL(client.getUri(request), location.origin)
     const base = new URL(adminApiUrl)
-    const resource = url.pathname.slice(base.pathname.length + 1).split('/')[0]
-    if (request.method !== 'get' || url.origin !== base.origin ||
-        !(url.pathname === base.pathname || url.pathname.startsWith(base.pathname + '/')) ||
-        (resource && !hasCapability(resource === 'schemas' ? 'plugins.read' : resource + '.read'))) {
-      throw new Error('Gateway request is not allowed')
+    const target = environment.value
+    const user = session.value
+    if (!target || !user || url.origin !== base.origin ||
+        !(url.pathname === base.pathname || url.pathname.startsWith(base.pathname + '/'))) {
+      throw new Error('Invalid management destination')
     }
-    return request
-  })
+    const path = url.pathname.slice(base.pathname.length)
+    const parts = path.split('/')
+    const resource = parts[1] === 'schemas' ? parts[2] : parts[3] && parts[1] !== 'king-demo' ? parts[3] : parts[1]
+    const method = request.method?.toUpperCase()
+    if (resource && !hasCapability(resource + '.read')) {
+      throw new Error('Access denied')
+    }
+    if (method === 'GET') {
+      return dispatch(request)
+    }
+    request.headers.set('X-CSRF-Token', user.csrfToken)
+    if (method === 'POST' && /^\/schemas\/(services|routes|plugins)\/validate$/.test(path)) {
+      return dispatch(request)
+    }
+    if (saving.value || !hasCapability(resource + '.write') || url.search || !method) {
+      throw new Error('Write unavailable')
+    }
+
+    saving.value = true
+    try {
+      if (target.isProduction) {
+        const body = method === 'DELETE' ? undefined : JSON.parse(request.data)
+        const { data } = await axios.post<Preview>('/api/environments/' + target.slug + '/previews',
+          { method, path, body },
+          { headers: { 'X-CSRF-Token': user.csrfToken }, timeout: 15000 },
+        )
+        if (!await confirmWrite(environmentLabel(target), method, path, data)) {
+          throw new axios.CanceledError('Change cancelled')
+        }
+        request.headers.set('X-King-Preview', data.previewId)
+        if (method === 'DELETE') {
+          request.headers.set('X-King-Delete-Target', data.deleteTarget)
+        }
+      }
+      try {
+        const response = await dispatch(request)
+        dirty.value = false
+        return response
+      } catch (err) {
+        if (axios.isAxiosError(err) && (!err.response || err.response.data?.kingCode === 'WRITE_OUTCOME_UNKNOWN')) {
+          reportUnknown(err.response?.headers['x-request-id'] || '')
+        }
+        throw err
+      }
+    } finally {
+      saving.value = false
+    }
+  }
   client.interceptors.response.use(undefined, (error) => {
     if (error.response?.status === 401) {
       location.reload()

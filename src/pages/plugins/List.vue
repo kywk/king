@@ -21,7 +21,7 @@
     :can-toggle="canWrite"
     :can-retrieve="canRetrieve"
     :can-retrieve-scoped-entity="canRead"
-    :can-configure-dynamic-ordering="canWrite"
+    :can-configure-dynamic-ordering="async () => false"
     @copy:success="onCopySuccess"
     @copy:error="onCopyError"
     @delete:success="onDeleteSuccess"
@@ -40,7 +40,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, canWrite } from '@/extensions/session'
+import { canRead, mayWrite } from '@/extensions/session'
 import { EntityType } from '@/types'
 
 defineOptions({
@@ -136,6 +136,7 @@ const pluginListConfig = reactive({
   filterSchema,
 })
 
+const canWrite = async () => mayWrite('plugin')
 const canRetrieve = async () => canRead('plugin')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

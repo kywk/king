@@ -37,7 +37,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, canWrite } from '@/extensions/session'
+import { canRead, mayWrite } from '@/extensions/session'
 import { EntityType } from '@/types'
 import { useInfoStore } from '@/stores/info'
 import { storeToRefs } from 'pinia'
@@ -121,6 +121,7 @@ const routeListConfig = reactive({
   filterSchema,
 })
 
+const canWrite = async () => mayWrite('route')
 const canRetrieve = async () => canRead('route')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

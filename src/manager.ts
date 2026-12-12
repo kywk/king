@@ -1,3 +1,4 @@
+import { dirty } from './extensions/session'
 import { createApp } from 'vue'
 import { createI18n, Translation } from '@kong-ui-public/i18n'
 import english from '@/locales/en.json'
@@ -20,5 +21,16 @@ export function mountManager(info: Info) {
   useInfoStore(pinia).info = info
   app.use(router)
   registerGlobalComponents(app)
+  document.addEventListener('input', (event) => {
+    if (event.target instanceof Element && !event.target.closest('.session-controls, dialog') &&
+        /-(create|edit)$/.test(String(router.currentRoute.value.name))) {
+      dirty.value = true
+    }
+  })
+  router.afterEach((_to, _from, failure) => {
+    if (!failure) {
+      dirty.value = false
+    }
+  })
   app.mount('#app')
 }

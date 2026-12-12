@@ -13,7 +13,7 @@ test('an authorized list refetches with the saved page size and remains read onl
         return route.fulfill({ json: { userId: 'test', displayName: 'Admin', role: 'Administrator', pageSize: 25, csrfToken: 'fixture' } })
       case '/api/environments':
         return route.fulfill({ json: { data: [
-          { slug: 'dev', displayName: 'DEV', isProduction: false, capabilities: ['services.read', 'services.write'] },
+          { slug: 'dev', displayName: 'DEV', isProduction: false, capabilities: ['services.read'] },
         ] } })
       case admin:
         return route.fulfill({ json: { version: '3.9.5', edition: 'community' } })

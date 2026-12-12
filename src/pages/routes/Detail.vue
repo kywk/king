@@ -1,6 +1,11 @@
 <template>
   <PageHeader :title="t('entities.route.detail.title', { name: titleName })">
     <HeaderBackButton entity="route" />
+    <HeaderEditButton
+      v-if="mayWrite('route')"
+      entity="route"
+      :route-options="{ query: { serviceId } }"
+    />
   </PageHeader>
   <KTabs
     :model-value="initialHash"
@@ -29,7 +34,7 @@ import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 import { useTabs } from '@/composables/useTabs'
 import { useListRedirect } from '@/composables/useListRedirect'
-import { canOpen } from '@/extensions/session'
+import { canOpen, mayWrite } from '@/extensions/session'
 import { apiService } from '@/services/apiService'
 
 defineOptions({

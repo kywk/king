@@ -31,7 +31,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, canWrite } from '@/extensions/session'
+import { canRead, mayWrite } from '@/extensions/session'
 import { EntityType } from '@/types'
 
 defineOptions({
@@ -88,6 +88,7 @@ const serviceListConfig = reactive({
   filterSchema,
 })
 
+const canWrite = async () => mayWrite('service')
 const canRetrieve = async () => canRead('service')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

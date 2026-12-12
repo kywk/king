@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AccessError, environment, environmentLabel, environments, logout, pageSizes, savePageSize, session } from './session'
+import { AccessError, dirty, readOnly, saving, environment, environmentLabel, environments, logout, pageSizes, savePageSize, session } from './session'
 
 const busy = ref(false)
 const error = ref('')
@@ -9,7 +9,10 @@ function switchEnvironment(event: Event) {
   const select = event.target as HTMLSelectElement
   const target = environments.value.find(env => env.slug === select.value)
   select.value = environment.value?.slug ?? ''
-  if (target && target !== environment.value && !busy.value) {
+  if (target && target !== environment.value && !busy.value && !saving.value) {
+    if (dirty.value && !window.confirm('Discard unsaved changes and switch environments?')) {
+      return
+    }
     location.assign(`/${target.slug}/`)
   }
 }
@@ -45,7 +48,7 @@ function changeSize(event: Event) {
     <select
       v-if="environments.length"
       aria-label="Environment"
-      :disabled="busy"
+      :disabled="busy || saving"
       :value="environment?.slug ?? ''"
       @change="switchEnvironment"
     >
@@ -63,13 +66,13 @@ function changeSize(event: Event) {
         {{ environmentLabel(env) }}
       </option>
     </select>
-    <strong v-if="environment">Read only</strong>
+    <strong v-if="environment && readOnly">Read only</strong>
     <span class="identity">{{ session.displayName }}</span>
     <span>{{ session.role }}</span>
     <label>
       Rows per page
       <select
-        :disabled="busy"
+        :disabled="busy || saving"
         :value="session.pageSize"
         @change="changeSize"
       >
@@ -83,7 +86,7 @@ function changeSize(event: Event) {
       </select>
     </label>
     <button
-      :disabled="busy"
+      :disabled="busy || saving"
       type="button"
       @click="perform(logout)"
     >

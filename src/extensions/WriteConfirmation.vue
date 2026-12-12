@@ -11,7 +11,7 @@
         <code>{{ write.method }} {{ write.path }}</code>
       </p>
       <div
-        aria-label="變更差異"
+        aria-label="Changes"
         class="changes"
         role="region"
         tabindex="0"
@@ -19,9 +19,9 @@
         <table v-if="write.preview.diff.length">
           <thead>
             <tr>
-              <th>操作與欄位</th>
-              <th>變更前</th>
-              <th>變更後</th>
+              <th>Operation and field</th>
+              <th>Before</th>
+              <th>After</th>
             </tr>
           </thead>
           <tbody>
@@ -31,7 +31,7 @@
             >
               <th scope="row">
                 {{ operations[change.op] }}
-                <code>{{ change.path || '整筆資源' }}</code>
+                <code>{{ change.path || 'Resource' }}</code>
               </th>
               <td>{{ formatValue(change.before) }}</td>
               <td>{{ formatValue(change.after) }}</td>
@@ -39,24 +39,24 @@
           </tbody>
         </table>
         <p v-else>
-          預覽沒有欄位差異。
+          No fields changed.
         </p>
       </div>
       <p
         v-if="expired"
         role="alert"
       >
-        預覽已失效，請取消並重新預覽。
+        Preview expired. Cancel and review again.
       </p>
       <template v-else-if="deleting">
         <p
           v-if="!validTarget"
           role="alert"
         >
-          預覽缺少有效的資源 ID，無法刪除。
+          Missing resource ID. Deletion is blocked.
         </p>
         <label v-else>
-          請輸入資源 ID <code>{{ write.preview.deleteTarget }}</code> 以確認刪除
+          Type the resource ID <code>{{ write.preview.deleteTarget }}</code> to confirm deletion.
           <input
             v-model="typedId"
             autocapitalize="off"
@@ -67,13 +67,13 @@
           <span
             v-if="typedId && !canConfirm"
             role="alert"
-          >資源 ID 不符，請檢查大小寫及空格。</span>
+          >Enter the exact ID, including case.</span>
         </label>
       </template>
     </template>
     <template v-else>
-      <p>無法確認變更是否已生效。請勿重送，請先查核目標資源與稽核紀錄。</p>
-      <p>請求 ID <code>{{ requestId || '未取得' }}</code></p>
+      <p>Check the resource and audit trail before making another change.</p>
+      <p>Request ID <code>{{ requestId || 'unavailable' }}</code></p>
     </template>
     <footer>
       <KButton
@@ -81,7 +81,7 @@
         autofocus
         @click="dialog?.close()"
       >
-        {{ write ? '取消' : '我知道了' }}
+        {{ write ? 'Cancel' : 'Close' }}
       </KButton>
       <KButton
         v-if="write"
@@ -89,7 +89,7 @@
         :disabled="!canConfirm"
         @click="confirm"
       >
-        {{ deleting ? '確認刪除' : '確認寫入' }}
+        {{ deleting ? 'Delete' : 'Confirm changes' }}
       </KButton>
     </footer>
   </dialog>
@@ -104,8 +104,8 @@ const props = defineProps<{ write?: WriteRequest, requestId?: string }>()
 const emit = defineEmits<{ finish: [confirmed: boolean] }>()
 const dialog = ref<HTMLDialogElement>()
 const typedId = ref('')
-const operations = { add: '新增', remove: '移除', replace: '修改' }
-const title = props.write ? '確認正式環境變更' : '寫入結果不明，請勿重送'
+const operations = { add: 'Add', remove: 'Remove', replace: 'Replace' }
+const title = props.write ? 'Review production changes' : 'Outcome unknown. Do not retry.'
 const deleting = props.write?.method === 'DELETE'
 const target = props.write?.preview.deleteTarget
 const validTarget = typeof target === 'string' && /^[!-~]+$/.test(target)

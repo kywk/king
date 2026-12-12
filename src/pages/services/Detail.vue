@@ -1,6 +1,10 @@
 <template>
   <PageHeader :title="t('entities.service.detail.title', { name: titleName })">
     <HeaderBackButton entity="service" />
+    <HeaderEditButton
+      v-if="mayWrite('service')"
+      entity="service"
+    />
   </PageHeader>
   <KTabs
     :model-value="initialHash"
@@ -29,7 +33,7 @@ import { GatewayServiceConfigCard } from '@kong-ui-public/entities-gateway-servi
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 import { useTabs } from '@/composables/useTabs'
-import { canOpen } from '@/extensions/session'
+import { canOpen, mayWrite } from '@/extensions/session'
 import { apiService } from '@/services/apiService'
 
 defineOptions({

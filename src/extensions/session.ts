@@ -27,8 +27,10 @@ export const environment = computed(() => current.value)
 export const slug = location.pathname.split('/')[1]
 export const hasCapability = (name: string) => !!current.value?.capabilities.includes(name)
 export const canRead = (entity: string) => ['service', 'route', 'plugin'].includes(entity) && hasCapability(`${entity}s.read`)
-// B3 keeps all Gateway mutations closed, even if the directory advertises writes.
-export const canWrite = async () => false
+export const mayWrite = (entity: string) => canRead(entity) && hasCapability(entity + 's.write')
+export const saving = shallowRef(false)
+export const dirty = shallowRef(false)
+export const readOnly = computed(() => !['service', 'route', 'plugin'].some(mayWrite))
 
 export const environmentLabel = (env: Environment) =>
   `${env.displayName} (${env.slug})${env.isProduction ? ' · PRODUCTION' : ''}`
@@ -124,5 +126,11 @@ const readRoutes: Record<string, string[]> = {
   'plugin-detail': ['plugin'],
 }
 
-export const canOpen = (name: string) => name === 'overview' || name === 'not-found' ||
+const writeRoutes = new Map([
+  ['service-create', 'service'], ['service-edit', 'service'],
+  ['route-create', 'route'], ['route-edit', 'route'],
+  ['plugin-select', 'plugin'], ['plugin-create', 'plugin'], ['plugin-edit', 'plugin'],
+])
+
+export const canOpen = (name: string) => mayWrite(writeRoutes.get(name) ?? '') || name === 'overview' || name === 'not-found' ||
   (Object.prototype.hasOwnProperty.call(readRoutes, name) && readRoutes[name].every(canRead))
