@@ -1,0 +1,23 @@
+# Repository Guidelines
+
+## Project Structure
+
+King 以 Kong Manager OSS v3.9.0.0 為基準。從[文件索引](docs/README.md)及[分工任務](docs/development/tasks.md)選取當批必要文件。保留上游前端目錄，新增功能依實作批次放在 `src/extensions/`、`backend/`、`deploy/`。測試資料靠近對應測試，勿放入真實憑證、客戶資料或未去敏的 HTTP 紀錄。
+
+## Local Development and Verification
+
+上游已定義 pnpm 腳本，實際可重現指令由 T1-01 在乾淨來源驗證後記錄。 For documentation changes, run `ls -la` from the workspace root to check referenced paths and preview the Markdown to verify headings and links.
+
+When introducing a toolchain, document its prerequisites, installation steps, and exact commands in `README.md`. Run each command from a clean checkout and record the expected result. Update this guide with the verified commands.
+
+## Coding Style and Testing
+
+Use the language’s standard formatter and commit any project-specific settings so contributors can reproduce indentation and naming choices. Keep formatting changes separate from behavioral changes.
+
+上游瀏覽器測試位於 `tests/playwright/`。公司版依[分批驗收案例](docs/development/acceptance.md)驗證，新增一般單選優先使用原生 HTML select，Chromium 與 WebKit 都要檢查同列高度及鍵盤操作。 Add a test for the first runnable feature. Name tests after observable behavior, such as `rejects_empty_input`. For bug fixes, verify that the regression test fails before the fix and passes afterward.
+
+## Commits and Pull Requests
+
+保留官方歷史與版本標籤，`upstream` 僅用於抓取。主代理及子代理每次提交前必須載入並遵循 `smart-commit`，包含機密掃描與提交訊息格式。建立 worktree 時放在 `~/workspace/worktrees/king/` 下。
+
+Describe the change and its purpose in the pull request. Include verification commands and results, link related issues, and attach screenshots for visible UI changes.

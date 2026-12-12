@@ -1,0 +1,225 @@
+openapi: 3.0.3
+info:
+  title: King 管理 API
+  version: 0.1.0
+  description: |
+    首版設計契約。所有回應均帶 X-Request-Id 並禁止快取。
+    Kong 原生端點依版本與白名單開放，見 proxy.md，避免將任意路徑建模成通用 API。
+servers:
+  - url: /
+security:
+  - Session: []
+paths:
+  /auth/login:
+    get:
+      operationId: startLogin
+      summary: 啟動 OIDC 登入
+      security: []
+      parameters:
+        - in: query
+          name: returnTo
+          description: 僅限本站已登錄的 UI 路徑，預設回到環境選擇頁。
+          schema: { type: string, example: /dev/services }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/callback:
+    get:
+      operationId: finishLogin
+      summary: 驗證一次性登入狀態，交換授權碼並建立工作階段
+      description: code 和 error 必須恰有一個，登入失敗不建立登入 Cookie。
+      security: []
+      parameters:
+        - { in: query, name: state, required: true, schema: { type: string } }
+        - { in: query, name: code, schema: { type: string } }
+        - { in: query, name: error, schema: { type: string } }
+      responses:
+        '302':
+          description: 登入成功，回到本站授權頁面
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { required: true, schema: { type: string } }
+            Set-Cookie:
+              required: true
+              description: __Host-king_session，Secure、HttpOnly、SameSite=Lax、Path=/，不設 Domain。
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: 撤銷本站工作階段及其未使用預覽
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 已登出
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Set-Cookie: { required: true, description: 清除登入 Cookie, schema: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/session:
+    get:
+      operationId: getSession
+      summary: 取得本人資料與工作階段專用 CSRF Token
+      responses:
+        '200':
+          description: 已登入，無共用的目前環境
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, displayName, role, csrfToken, pageSize]
+                properties:
+                  userId: { type: string }
+                  displayName: { type: string }
+                  role: { type: string, enum: [Administrator] }
+                  csrfToken: { type: string, minLength: 1 }
+                  pageSize: { $ref: '#/components/schemas/PageSize' }
+        '401': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/preferences:
+    patch:
+      operationId: updatePreferences
+      summary: 修改本人列表每頁筆數
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pageSize]
+              properties:
+                pageSize: { $ref: '#/components/schemas/PageSize' }
+      responses:
+        '204':
+          description: 已儲存，重新讀取 session 即可取得新值
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/environments:
+    get:
+      operationId: listEnvironments
+      summary: 列出已授權環境與有效能力，不含上游位址或憑證
+      responses:
+        '200':
+          description: 可供目前使用者選擇的環境
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [slug, displayName, isProduction, capabilities]
+                      properties:
+                        slug: { $ref: '#/components/schemas/Env' }
+                        displayName: { type: string }
+                        isProduction: { type: boolean }
+                        capabilities:
+                          type: array
+                          uniqueItems: true
+                          items: { type: string }
+                          example: [services.read, plugins.read]
+        default: { $ref: '#/components/responses/Error' }
+  /api/environments/{env}/previews:
+    post:
+      operationId: previewProductionWrite
+      summary: 取得正式環境寫入前的去敏差異，不送出變更
+      description: POST、PUT、PATCH 需提供 body，DELETE 省略 body。送出原始操作時依 proxy.md 攜帶確認標頭。
+      parameters:
+        - { in: path, name: env, required: true, schema: { $ref: '#/components/schemas/Env' } }
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [method, path]
+              properties:
+                method: { type: string, enum: [POST, PUT, PATCH, DELETE] }
+                path: { type: string, description: 相對於 Admin API 根的已登錄路徑，含開頭斜線 }
+                body: { type: object, additionalProperties: true }
+            example:
+              method: PATCH
+              path: /services/payments
+              body: { retries: 2 }
+      responses:
+        '200':
+          description: 預覽 120 秒有效，只能提交一次
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [previewId, expiresAt, diff]
+                properties:
+                  previewId: { type: string, minLength: 1 }
+                  expiresAt: { type: string, format: date-time }
+                  deleteTarget: { type: string, description: 僅刪除操作必回，值為資源 ASCII ID }
+                  diff:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, op]
+                      properties:
+                        path: { type: string, description: JSON Pointer }
+                        op: { type: string, enum: [add, remove, replace] }
+                        before: { description: 去敏前值，新增時省略 }
+                        after: { description: 去敏後值，移除時省略 }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: __Host-king_session
+  parameters:
+    Csrf:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      schema: { type: string, minLength: 1 }
+  headers:
+    RequestId:
+      required: true
+      description: 由 BFF 產生的本次請求識別碼
+      schema: { type: string }
+  schemas:
+    Env: { type: string, pattern: '^[a-z][a-z0-9-]{0,62}$', example: prod }
+    PageSize: { type: integer, enum: [10, 25, 50, 100] }
+    Error:
+      type: object
+      required: [message, kingCode, requestId]
+      properties:
+        message: { type: string }
+        kingCode: { type: string, example: PREVIEW_CONFLICT }
+        requestId: { type: string }
+        fields: { type: object, additionalProperties: true }
+  responses:
+    Redirect:
+      description: 重新導向已設定的身分服務
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        Location: { required: true, schema: { type: string } }
+    Error:
+      description: 依 proxy.md 錯誤表處理，不附上游機密或呼叫堆疊
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
