@@ -3,11 +3,15 @@
     class="plugin-form-header"
     :title="pageTitle"
   >
-    <KExternalLink :href="docsLink">
+    <KExternalLink
+      v-if="docsLink"
+      :href="docsLink"
+    >
       View documentation
     </KExternalLink>
   </PageHeader>
-  <PluginForm
+  <component
+    :is="extension?.form ?? PluginForm"
     :config="config"
     :plugin-type="pluginType"
     :plugin-id="pluginId"
@@ -27,6 +31,7 @@ import { useURLFromRouteQuery } from '@/composables/useRedirect'
 import { useI18n } from '@/composables/useI18n'
 import { useToaster } from '@/composables/useToaster'
 import PageHeader from '@/components/PageHeader.vue'
+import { registry } from '@/extensions/registry'
 import { pluginMeta } from './PluginMeta'
 
 defineOptions({ name: 'PluginForm' })
@@ -39,7 +44,11 @@ const { t } = useI18n()
 const pluginType = computed(() => route.params.pluginType as string)
 const pluginId = computed(() => route.params.id as string)
 const pageTitle = computed(() => `${pluginId.value ? 'Edit' : 'New'} Plugin: ${pluginType.value}`)
+const extension = computed(() => registry.plugin(pluginType.value))
 const docsLink = computed(() => {
+  if (extension.value) {
+    return extension.value.docsLink
+  }
   return pluginMeta[pluginType.value] ? `https://docs.konghq.com/hub/kong-inc/${pluginType.value}` : ''
 })
 
