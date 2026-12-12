@@ -50,6 +50,12 @@ const sidebarItems = computed<Array<SidebarPrimaryItem>>(() => [
     key: 'Plugins',
     active: route.meta?.entity === 'plugin',
   },
+  {
+    name: 'Consumers',
+    to: { name: 'consumer-list' },
+    key: 'Consumers',
+    active: route.meta?.entity === 'consumer',
+  },
   ...registry.resources.map(({ key, name, title }) => ({
     key,
     name: title,

@@ -58,6 +58,15 @@ export function createAdminClient(options: CreateAxiosDefaults = {}) {
       throw new Error('Write unavailable')
     }
 
+    // GatewayServiceList sends the entire row for a toggle. Preview and patch
+    // only the flag so stale row values cannot overwrite other service edits.
+    if (method === 'PATCH' && parts[1] === 'services' && parts.length === 3) {
+      const row = JSON.parse(request.data)
+      if (row.id === parts[2] && typeof row.enabled === 'boolean') {
+        request.data = JSON.stringify({ enabled: row.enabled })
+      }
+    }
+
     saving.value = true
     try {
       if (target.isProduction) {

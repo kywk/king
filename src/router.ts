@@ -147,69 +147,12 @@ const routes: Array<RouteRecordRaw> = [
     },
   },
   {
-    name: 'consumer-create',
-    path: '/consumers/create',
-    component: () => import('@/pages/consumers/Form.vue'),
-    meta: {
-      entity: 'consumer',
-      title: 'Create Consumer',
-    },
-  },
-  {
-    name: 'consumer-edit',
-    path: '/consumers/:id/edit',
-    component: () => import('@/pages/consumers/Form.vue'),
-    meta: {
-      entity: 'consumer',
-      title: 'Edit Consumer',
-    },
-  },
-  {
     name: 'consumer-detail',
-    path: '/consumers/:id',
+    path: '/consumers/:id([a-zA-Z0-9_-]+)',
     component: () => import('@/pages/consumers/Detail.vue'),
     meta: {
       entity: 'consumer',
       title: 'View Consumer',
-    },
-    children: [
-      {
-        name: 'consumer-detail-credentials',
-        path: 'credentials',
-        component: () => import('@/pages/consumers/ConsumerCredentials.vue'),
-        meta: {
-          entity: 'consumer',
-          title: 'Consumer Credentials',
-        },
-      },
-      {
-        name: 'consumer-detail-plugins',
-        path: 'plugins',
-        component: () => import('@/pages/plugins/List.vue'),
-        meta: {
-          entity: 'consumer',
-          scopedIn: 'consumers',
-          title: 'Consumer Plugins',
-        },
-      },
-    ],
-  },
-  {
-    name: 'consumer-detail-credentials-create',
-    path: '/consumers/:id/credentials/:pluginType/create',
-    component: () => import('@/pages/consumers/CredentialForm.vue'),
-    meta: {
-      entity: 'consumer',
-      title: 'Create Consumer Credential',
-    },
-  },
-  {
-    name: 'consumer-detail-credentials-edit',
-    path: '/consumers/:id/credentials/:pluginType/:credentialId/edit',
-    component: () => import('@/pages/consumers/CredentialForm.vue'),
-    meta: {
-      entity: 'consumer',
-      title: 'Edit Consumer Credential',
     },
   },
 
@@ -478,7 +421,9 @@ registry.install(router)
 
 router.beforeEach((to) => {
   const name = String(to.name)
-  if (!canOpen(name) && !registry.canOpen(name, hasCapability)) {
+  const reservedConsumerPath = name === 'consumer-detail' && String(to.params.id).toLowerCase() === 'create'
+  const consumerPlugin = ['plugin-select', 'plugin-create', 'plugin-edit'].includes(name) && !!to.query.consumerId
+  if (reservedConsumerPath || consumerPlugin || (!canOpen(name) && !registry.canOpen(name, hasCapability))) {
     return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
   }
 })

@@ -26,8 +26,8 @@ export const environments = computed(() => directory.value)
 export const environment = computed(() => current.value)
 export const slug = location.pathname.split('/')[1]
 export const hasCapability = (name: string) => !!current.value?.capabilities.includes(name)
-export const canRead = (entity: string) => ['service', 'route', 'plugin'].includes(entity) && hasCapability(`${entity}s.read`)
-export const mayWrite = (entity: string) => canRead(entity) && hasCapability(entity + 's.write')
+export const canRead = (entity: string) => ['service', 'route', 'plugin', 'consumer'].includes(entity) && hasCapability(`${entity}s.read`)
+export const mayWrite = (entity: string) => entity !== 'consumer' && canRead(entity) && hasCapability(entity + 's.write')
 export const saving = shallowRef(false)
 export const dirty = shallowRef(false)
 export const readOnly = computed(() => !['service', 'route', 'plugin'].some(mayWrite))
@@ -122,6 +122,8 @@ const readRoutes: Record<string, string[]> = {
   'route-list': ['route'],
   'route-detail': ['route'],
   'route-detail-plugins': ['route', 'plugin'],
+  'consumer-list': ['consumer'],
+  'consumer-detail': ['consumer'],
   'plugin-list': ['plugin'],
   'plugin-detail': ['plugin'],
 }
