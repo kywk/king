@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -37,20 +36,21 @@ func main() {
 	if err != nil || len(key) != 32 {
 		log.Fatal("KING_KEY must contain 64 hex digits")
 	}
+	writes, err := gateway.NewWritePolicy(os.Getenv("KING_WRITE_ENVIRONMENTS"), os.Getenv("KING_WRITE_RESOURCES"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	ctx := context.Background()
 	db, err := store.Open(ctx, os.Getenv("KING_DATABASE_URL"))
 	if err != nil {
 		log.Fatal("invalid King database configuration")
 	}
 	defer db.Close()
-	writable := strings.Split(os.Getenv("KING_WRITE_ENVIRONMENTS"), ",")
 	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
 	handler, err := auth.New(ctx, db, auth.Config{
 		Capabilities: func(env store.Environment) []string {
 			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read"}
-			if slices.Contains(writable, env.Slug) {
-				caps = append(caps, "services.write", "routes.write", "plugins.write")
-			}
+			caps = append(caps, writes.Capabilities(env.Slug)...)
 			if slices.Contains(demo, env.Slug) {
 				caps = append(caps, "king-demo.read")
 			}
@@ -66,13 +66,7 @@ func main() {
 				gateway.Read(w, r, t)
 				return
 			}
-			if !slices.Contains(writable, t.Slug) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(403)
-				json.NewEncoder(w).Encode(map[string]string{"message": "Read only", "kingCode": "FORBIDDEN", "requestId": w.Header().Get("X-Request-Id")})
-				return
-			}
-			gateway.Write(w, r, hash, t, db, key)
+			writes.Write(w, r, hash, t, db, key)
 		},
 		Origin:       os.Getenv("KING_ORIGIN"),
 		Issuer:       os.Getenv("KING_OIDC_ISSUER"),

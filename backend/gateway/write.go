@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,8 +40,48 @@ type writeOperation struct {
 	preview, production                        bool
 }
 
-func writeParse(r *http.Request, t store.TargetAccess) (writeOperation, error) {
+var writeKinds = []string{"services", "routes", "plugins"}
+
+type WritePolicy struct {
+	environments []string
+	resources    map[string]bool
+}
+
+func NewWritePolicy(environments, resources string) (WritePolicy, error) {
+	p := WritePolicy{environments: strings.Split(environments, ",")}
+	if resources == "" {
+		return p, nil
+	}
+	p.resources = make(map[string]bool)
+	for _, entry := range strings.Split(resources, ",") {
+		slug, kind, ok := strings.Cut(entry, ":")
+		if !ok || !readSlug.MatchString(slug) || !slices.Contains(writeKinds, kind) {
+			return WritePolicy{}, errors.New("invalid KING_WRITE_RESOURCES: expected comma-separated environment:resource pairs")
+		}
+		p.resources[entry] = true
+	}
+	return p, nil
+}
+
+func (p WritePolicy) allows(slug, kind string) bool {
+	return slices.Contains(p.environments, slug) && (p.resources == nil || p.resources[slug+":"+kind])
+}
+
+func (p WritePolicy) Capabilities(slug string) []string {
+	var caps []string
+	for _, kind := range writeKinds {
+		if p.allows(slug, kind) {
+			caps = append(caps, kind+".write")
+		}
+	}
+	return caps
+}
+
+func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOperation, error) {
 	op := writeOperation{production: t.IsProduction}
+	if !slices.Contains(p.environments, t.Slug) {
+		return op, store.ErrForbidden
+	}
 	u := r.URL
 	if u.IsAbs() || u.Host != "" || u.EscapedPath() != u.Path || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || r.Header.Get("Content-Encoding") != "" {
 		return op, writeInvalid
@@ -112,7 +153,7 @@ func writeParse(r *http.Request, t store.TargetAccess) (writeOperation, error) {
 		}
 	}
 	op.kind = parts[0]
-	if op.kind != "services" && op.kind != "routes" && op.kind != "plugins" {
+	if !slices.Contains(writeKinds, op.kind) {
 		return op, writeInvalid
 	}
 	switch op.method {
@@ -127,6 +168,9 @@ func writeParse(r *http.Request, t store.TargetAccess) (writeOperation, error) {
 		op.ref = parts[1]
 	default:
 		return op, writeInvalid
+	}
+	if !p.allows(t.Slug, op.kind) {
+		return op, store.ErrForbidden
 	}
 	if !op.preview {
 		if !t.IsProduction && (r.Header.Get("X-King-Preview") != "" || r.Header.Get("X-King-Delete-Target") != "") {
@@ -232,10 +276,15 @@ func Write(w http.ResponseWriter, r *http.Request, tokenHash []byte, target stor
 }
 
 func writeHandle(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) {
+	p := WritePolicy{environments: []string{target.Slug}}
+	p.Write(w, r, tokenHash, target, db, key)
+}
+
+func (p WritePolicy) Write(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) {
 	id := w.Header().Get("X-Request-Id")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	op, err := writeParse(r, target)
+	op, err := p.writeParse(r, target)
 	var result writeResponse
 	if err == nil {
 		result, err = op.run(r, id, tokenHash, target, db, key)
