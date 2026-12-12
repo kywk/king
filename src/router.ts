@@ -3,7 +3,7 @@ import {
 } from 'vue-router'
 
 import { config } from 'config'
-import { useInfoStore } from './stores/info'
+import { canOpen } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [
   // overview page
@@ -473,8 +473,8 @@ export const router = createRouter({
   routes,
 })
 
-router.beforeEach(() => {
-  const infoStore = useInfoStore()
-
-  infoStore.getInfo({ silent: true })
+router.beforeEach((to) => {
+  if (!canOpen(String(to.name))) {
+    return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
+  }
 })

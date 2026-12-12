@@ -10,15 +10,6 @@
       <span class="title">{{ pluginMeta[pluginType]?.name ?? pluginType }}</span>
     </template>
     <HeaderBackButton entity="plugin" />
-    <HeaderEditButton
-      class="button-edit"
-      entity="plugin"
-      :route-options="{
-        query: entityScope ? {
-          [entityScope.keyInQuery]: entityScope.id,
-        } : undefined,
-      }"
-    />
   </PageHeader>
   <PluginConfigCard
     :config="pluginDetailConfig"
@@ -32,6 +23,7 @@ import { computed, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 import { PluginConfigCard, PluginIcon } from '@kong-ui-public/entities-plugins'
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
+import { canRead } from '@/extensions/session'
 import { pluginMeta } from '@/pages/plugins/PluginMeta'
 
 defineOptions({
@@ -43,24 +35,11 @@ const route = useRoute()
 const id = computed(() => (route.params.id as string) ?? '')
 const pluginType = computed(() => (route.params.pluginType ?? '') as string)
 const entityScope = computed(() => {
-  if (route.query.serviceId) {
-    return {
-      id: route.query.serviceId as string,
-      typeLiteral: 'services',
-      keyInQuery: 'serviceId',
-    }
-  } else if (route.query.routeId) {
-    return {
-      id: route.query.routeId as string,
-      typeLiteral: 'routes',
-      keyInQuery: 'routeId',
-    }
-  } else if (route.query.consumerId) {
-    return {
-      id: route.query.consumerId as string,
-      typeLiteral: 'consumers',
-      keyInQuery: 'consumerId',
-    }
+  if (route.query.serviceId && canRead('service')) {
+    return { id: route.query.serviceId as string, typeLiteral: 'services' }
+  }
+  if (route.query.routeId && canRead('route')) {
+    return { id: route.query.routeId as string, typeLiteral: 'routes' }
   }
 
   return null
@@ -76,9 +55,5 @@ const pluginDetailConfig = reactive({
 <style scoped lang="scss">
 .plugin-detail-icon {
   margin-right: 8px;
-}
-
-.button-edit {
-  margin-left: $kui-space-60;
 }
 </style>

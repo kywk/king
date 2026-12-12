@@ -150,19 +150,19 @@ const info = computed(() => {
               },
               {
                 label: t('overview.info.datastore.user'),
-                value: config.value.pg_user,
+                value: config.value.pg_user ?? '--',
               },
               {
                 label: t('overview.info.datastore.host'),
-                value: config.value.pg_host,
+                value: config.value.pg_host ?? '--',
               },
               {
                 label: t('overview.info.datastore.port'),
-                value: config.value.pg_port,
+                value: config.value.pg_port ?? '--',
               },
               {
                 label: t('overview.info.datastore.ssl'),
-                value: config.value.pg_ssl,
+                value: config.value.pg_ssl ?? '--',
               },
             ],
           },

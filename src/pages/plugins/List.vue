@@ -15,12 +15,13 @@
   <PluginList
     :cache-identifier="cacheIdentifier"
     :config="pluginListConfig"
-    :can-create="canCreate"
-    :can-delete="canDelete"
-    :can-edit="canEdit"
-    :can-toggle="canToggle"
+    :can-create="canWrite"
+    :can-delete="canWrite"
+    :can-edit="canWrite"
+    :can-toggle="canWrite"
     :can-retrieve="canRetrieve"
-    :can-retrieve-scoped-entity="canRetrieveScopedEntity"
+    :can-retrieve-scoped-entity="canRead"
+    :can-configure-dynamic-ordering="canWrite"
     @copy:success="onCopySuccess"
     @copy:error="onCopyError"
     @delete:success="onDeleteSuccess"
@@ -33,12 +34,13 @@ import { computed, reactive } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { PluginList, type EntityRow, type ViewRouteType, type EntityType as ScopedEntityType } from '@kong-ui-public/entities-plugins'
 import type { FilterSchema } from '@kong-ui-public/entities-shared'
-import { useListGeneralConfig } from '@/composables/useListGeneralConfig'
+import { tableKey, useListGeneralConfig } from '@/composables/useListGeneralConfig'
 import { useListRedirect } from '@/composables/useListRedirect'
 import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
+import { canRead, canWrite } from '@/extensions/session'
 import { EntityType } from '@/types'
 
 defineOptions({
@@ -50,7 +52,7 @@ const toaster = useToaster()
 const { t } = useI18n()
 const docsLink = useDocsLink(EntityType.Plugin)
 const route = useRoute()
-const cacheIdentifier = computed(() => `plugins-${route.params?.id}`)
+const cacheIdentifier = computed(() => tableKey('plugins', entityType.value, String(route.params.id ?? '')))
 const entityType = computed(() => route.meta?.scopedIn as ScopedEntityType)
 const scopedQuery = computed(() => {
   switch (entityType.value) {
@@ -134,20 +136,7 @@ const pluginListConfig = reactive({
   filterSchema,
 })
 
-const canCreate = async () => true
-
-const canDelete = async () => true
-
-const canEdit = async () => true
-
-// konnect has a special tag for this permission
-// set to always true since Kong Manager doesn't have such limitation
-// `@kong-ui-public/entites-plugins` will check `canEdit` internally so we don't need to check it here
-const canToggle = async () => true
-
-const canRetrieve = async () => true
-
-const canRetrieveScopedEntity = async () => true
+const canRetrieve = async () => canRead('plugin')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()
 

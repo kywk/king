@@ -1,10 +1,6 @@
 <template>
   <PageHeader :title="t('entities.service.detail.title', { name: titleName })">
     <HeaderBackButton entity="service" />
-    <HeaderEditButton
-      class="button-edit"
-      entity="service"
-    />
   </PageHeader>
   <KTabs
     :model-value="initialHash"
@@ -33,6 +29,7 @@ import { GatewayServiceConfigCard } from '@kong-ui-public/entities-gateway-servi
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 import { useTabs } from '@/composables/useTabs'
+import { canOpen } from '@/extensions/session'
 import { apiService } from '@/services/apiService'
 
 defineOptions({
@@ -52,7 +49,7 @@ const { kongponentTabs: tabs, initialHash, onTabChange } = useTabs([
     title: 'Plugins',
     route: { name: 'service-detail-plugins' },
   },
-])
+].filter(tab => canOpen(tab.route.name)))
 
 const route = useRoute()
 const { t } = useI18n()
@@ -82,9 +79,3 @@ onMounted(async () => {
   }
 })
 </script>
-
-<style lang="scss" scoped>
-.button-edit {
-  margin-left: $kui-space-60;
-}
-</style>

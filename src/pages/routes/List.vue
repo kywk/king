@@ -15,9 +15,9 @@
   <RouteList
     :cache-identifier="cacheIdentifier"
     :config="routeListConfig"
-    :can-create="canCreate"
-    :can-delete="canDelete"
-    :can-edit="canEdit"
+    :can-create="canWrite"
+    :can-delete="canWrite"
+    :can-edit="canWrite"
     :can-retrieve="canRetrieve"
     :has-expression-column="supportExpressions"
     @copy:success="onCopySuccess"
@@ -31,12 +31,13 @@ import { computed, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 import { RouteList, type EntityRow } from '@kong-ui-public/entities-routes'
 import type { FilterSchema } from '@kong-ui-public/entities-shared'
-import { useListGeneralConfig } from '@/composables/useListGeneralConfig'
+import { tableKey, useListGeneralConfig } from '@/composables/useListGeneralConfig'
 import { useListRedirect } from '@/composables/useListRedirect'
 import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
+import { canRead, canWrite } from '@/extensions/session'
 import { EntityType } from '@/types'
 import { useInfoStore } from '@/stores/info'
 import { storeToRefs } from 'pinia'
@@ -54,7 +55,7 @@ const { infoConfig } = storeToRefs(infoStore)
 const supportExpressions = computed(() => infoConfig.value.router_flavor === 'expressions')
 
 const serviceId = computed(() => (route.params?.id ?? '') as string)
-const cacheIdentifier = computed(() => `routes-${serviceId.value}`)
+const cacheIdentifier = computed(() => tableKey('routes', serviceId.value))
 
 const filterSchema: FilterSchema = {
   name: {
@@ -120,13 +121,7 @@ const routeListConfig = reactive({
   filterSchema,
 })
 
-const canCreate = async () => true
-
-const canDelete = async () => true
-
-const canEdit = async () => true
-
-const canRetrieve = async () => true
+const canRetrieve = async () => canRead('route')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()
 
