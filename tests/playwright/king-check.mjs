@@ -116,7 +116,15 @@ async function checkSession() {
     expect((await client.patch('/api/preferences', { data })).status()).toBe(403)
     expect((await client.patch('/api/preferences', { headers, data })).status()).toBe(204)
     expect((await client.get('/api/session').then(r => r.json())).pageSize).toBe(50)
-    if (stage === 'all') await checkChanges(client, headers)
+    if (stage === 'all') {
+      const dev = envs.data.find(e => e.slug === 'dev')
+      expect(dev.capabilities.filter(c => c.endsWith('.write')).sort()).toEqual(['routes.write', 'services.write'])
+      const denied = await client.post('/api/environments/dev/admin/services/orders/plugins', {
+        headers, data: { name: 'basic-auth' },
+      })
+      expect(denied.status()).toBe(403)
+      await checkChanges(client, headers)
+    }
     if (stage === 'read') {
       const denied = await client.patch('/api/environments/dev/admin/services/orders', { headers, data: { retries: 2 } })
       expect(denied.status()).toBe(403)

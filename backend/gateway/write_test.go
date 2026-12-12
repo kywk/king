@@ -88,7 +88,7 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 		r.Header.Set("X-King-Preview", preview)
 		w := httptest.NewRecorder()
 		w.Header().Set("X-Request-Id", "test")
-		writeHandle(w, r, []byte("session"), db.target, db, []byte("key"))
+		WritePolicy{environments: []string{db.target.Slug}}.Write(w, r, []byte("session"), db.target, db, []byte("key"))
 		if w.Code != status || strings.Contains(w.Body.String(), "private-") {
 			t.Fatalf("unexpected status %d or leaked token, expected %d", w.Code, status)
 		}

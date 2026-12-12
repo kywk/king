@@ -271,13 +271,13 @@ type writeStore interface {
 	RecordResult(context.Context, string, string) error
 }
 
+// Write keeps the standalone entry point subject to the same deployment policy.
 func Write(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db *store.Store, key []byte) {
-	writeHandle(w, r, tokenHash, target, db, key)
-}
-
-func writeHandle(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) {
-	p := WritePolicy{environments: []string{target.Slug}}
-	p.Write(w, r, tokenHash, target, db, key)
+	policy, err := NewWritePolicy(os.Getenv("KING_WRITE_ENVIRONMENTS"), os.Getenv("KING_WRITE_RESOURCES"))
+	if err != nil {
+		policy = WritePolicy{}
+	}
+	policy.Write(w, r, tokenHash, target, db, key)
 }
 
 func (p WritePolicy) Write(w http.ResponseWriter, r *http.Request, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) {

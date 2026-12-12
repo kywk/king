@@ -30,9 +30,12 @@ KING_KEY=$(openssl rand -hex 32)
 KING_SECRET_DEV=$(openssl rand -hex 16)
 KING_SECRET_PROD=$(openssl rand -hex 16)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
-unset KING_TEST_SUB KING_WRITE_ENVIRONMENTS
+unset KING_TEST_SUB KING_WRITE_ENVIRONMENTS KING_WRITE_RESOURCES
 export KING_DEMO_ENVIRONMENTS=dev,prod
-if [[ "${1:-all}" = all || "${1:-}" = browser ]]; then export KING_WRITE_ENVIRONMENTS=dev,prod; fi
+if [[ "${1:-all}" = all || "${1:-}" = browser ]]; then
+  export KING_WRITE_ENVIRONMENTS=dev,prod
+  export KING_WRITE_RESOURCES=dev:services,dev:routes,prod:services,prod:routes,prod:plugins
+fi
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key" -out "$tmp/cert" -days 1 \
   -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 2>/dev/null
 export KING_TEST_DIR="$tmp"
