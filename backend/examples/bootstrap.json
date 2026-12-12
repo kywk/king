@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "environments": [
+    {
+      "slug": "dev",
+      "displayName": "Dev",
+      "baseURL": "https://dev.example.test",
+      "secretRef": "KING_SECRET_DEV",
+      "isProduction": false,
+      "enabled": true
+    }
+  ],
+  "principals": [
+    { "subject": "test-sub", "displayName": "Test Admin", "disabled": false }
+  ],
+  "grants": [
+    { "subject": "test-sub", "slug": "dev", "role": "Administrator", "revoked": false }
+  ]
+}
