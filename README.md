@@ -18,6 +18,24 @@ Kong Manager OSS allows you to view and edit all Kong Gateway objects using the 
 
 Kong Manager OSS is bundled with Kong Gateway, see [Getting Started](#getting-started) for information on how to use it. To run Kong Manager OSS locally, please see the [contributing](#contributing) section.
 
+## King B1 官方前端基線
+
+在乾淨的 macOS arm64 工作樹驗證，前端原始碼、套件清單與兩份鎖檔均與 Kong Manager OSS `v3.9.0.0` 一致。請先依 `.nvmrc` 與根目錄 `package.json` 的 `packageManager` 選用 Node.js 18.20.4 和 pnpm 9.9.0。在專案根目錄執行以下指令，安裝與建置不需啟動 Gateway。
+
+```sh
+node -v  # v18.20.4
+pnpm -v  # 9.9.0
+HUSKY=0 pnpm install --frozen-lockfile
+pnpm --dir tests/playwright install --frozen-lockfile
+pnpm lint
+pnpm build
+```
+
+`HUSKY=0` 可避免安裝時變更共用的 Git hooks 設定。根目錄與 `tests/playwright/` 各有一份格式為 `9.0` 的 `pnpm-lock.yaml`。兩次安裝均退出 0，鎖檔未變。第二次安裝提供 `@playwright/test` 1.49.0，供 lint 檢查測試程式的型別。雙瀏覽器驗收另見 [T1-03](docs/development/tasks.md#b1-原版重現)。
+
+- `pnpm lint` 退出碼為 0，ESLint、Vue 與 Playwright 型別檢查、Stylelint 均通過。
+- `pnpm build` 退出碼為 0，Vite 5.4.6 產生 `dist/`。上游已有四項警告：`/kconfig.js` 缺少 `type="module"` 而未打包、Browserslist 的 `caniuse-lite` 過舊、內嵌 PNG 的資料網址留待執行時解析，以及部分 JavaScript 分塊壓縮後超過 500 kB。重現基線時請保留鎖定版本。
+
 ## Getting Started
 
 To use Kong Manager OSS you'll need a running Kong Gateway instance. This can be a local instance or running on a remote server.
