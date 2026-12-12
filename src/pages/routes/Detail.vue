@@ -1,11 +1,6 @@
 <template>
   <PageHeader :title="t('entities.route.detail.title', { name: titleName })">
     <HeaderBackButton entity="route" />
-    <HeaderEditButton
-      class="button-edit"
-      entity="route"
-      :route-options="{ query: { serviceId } }"
-    />
   </PageHeader>
   <KTabs
     :model-value="initialHash"
@@ -34,6 +29,7 @@ import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 import { useTabs } from '@/composables/useTabs'
 import { useListRedirect } from '@/composables/useListRedirect'
+import { canOpen } from '@/extensions/session'
 import { apiService } from '@/services/apiService'
 
 defineOptions({
@@ -49,7 +45,7 @@ const { kongponentTabs: tabs, initialHash, onTabChange } = useTabs([
     title: 'Plugins',
     route: { name: 'route-detail-plugins' },
   },
-])
+].filter(tab => canOpen(tab.route.name)))
 
 const route = useRoute()
 const router = useRouter()
@@ -57,7 +53,7 @@ const { t } = useI18n()
 const { createRedirectRouteQuery } = useListRedirect()
 
 const id = computed(() => (route.params.id as string) ?? '')
-const serviceId = computed(() => (route.query.serviceId as string) ?? '')
+const serviceId = computed(() => canOpen('service-detail') ? (route.query.serviceId as string) ?? '' : '')
 
 const titleName = ref<string>('')
 
@@ -90,9 +86,3 @@ onMounted(async () => {
   }
 })
 </script>
-
-<style lang="scss" scoped>
-.button-edit {
-  margin-left: $kui-space-60;
-}
-</style>

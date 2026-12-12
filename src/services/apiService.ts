@@ -1,19 +1,38 @@
 import axios, {
   type AxiosInstance,
+  type CreateAxiosDefaults,
   type AxiosRequestConfig,
 } from 'axios'
+import { hasCapability } from '@/extensions/session'
 import { config } from 'config'
 
 const adminApiUrl = config.ADMIN_API_URL
 
-class ApiService {
-  instance: AxiosInstance
+// Shared by the app and the official entities-shared injection point.
+export function createAdminClient(options: CreateAxiosDefaults = {}) {
+  const client = axios.create({ timeout: 30000, ...options })
+  client.interceptors.request.use((request) => {
+    const url = new URL(client.getUri(request), location.origin)
+    const base = new URL(adminApiUrl)
+    const resource = url.pathname.slice(base.pathname.length + 1).split('/')[0]
+    if (request.method !== 'get' || url.origin !== base.origin ||
+        !(url.pathname === base.pathname || url.pathname.startsWith(base.pathname + '/')) ||
+        (resource && !hasCapability(resource === 'schemas' ? 'plugins.read' : resource + '.read'))) {
+      throw new Error('Gateway request is not allowed')
+    }
+    return request
+  })
+  client.interceptors.response.use(undefined, (error) => {
+    if (error.response?.status === 401) {
+      location.reload()
+    }
+    return Promise.reject(error)
+  })
+  return client
+}
 
-  constructor() {
-    this.instance = axios.create({
-      timeout: 30000,
-    })
-  }
+class ApiService {
+  instance: AxiosInstance = createAdminClient()
 
   getInfo() {
     return this.instance.get(`${adminApiUrl}`)

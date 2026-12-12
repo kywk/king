@@ -10,10 +10,11 @@
     </template>
   </PageHeader>
   <GatewayServiceList
+    :cache-identifier="tableKey('services')"
     :config="serviceListConfig"
-    :can-create="canCreate"
-    :can-delete="canDelete"
-    :can-edit="canEdit"
+    :can-create="canWrite"
+    :can-delete="canWrite"
+    :can-edit="canWrite"
     :can-retrieve="canRetrieve"
     @copy:success="onCopySuccess"
     @copy:error="onCopyError"
@@ -25,11 +26,12 @@
 import { computed, reactive } from 'vue'
 import { GatewayServiceList, type EntityRow } from '@kong-ui-public/entities-gateway-services'
 import type { FilterSchema } from '@kong-ui-public/entities-shared'
-import { useListGeneralConfig } from '@/composables/useListGeneralConfig'
+import { tableKey, useListGeneralConfig } from '@/composables/useListGeneralConfig'
 import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
+import { canRead, canWrite } from '@/extensions/session'
 import { EntityType } from '@/types'
 
 defineOptions({
@@ -86,13 +88,7 @@ const serviceListConfig = reactive({
   filterSchema,
 })
 
-const canCreate = async () => true
-
-const canDelete = async () => true
-
-const canEdit = async () => true
-
-const canRetrieve = async () => true
+const canRetrieve = async () => canRead('service')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()
 

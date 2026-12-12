@@ -5,10 +5,13 @@ import PageHeader from '@/components/PageHeader.vue'
 import HeaderBackButton from '@/components/HeaderBackButton.vue'
 import HeaderEditButton from '@/components/HeaderEditButton.vue'
 import SupportText from '@/components/SupportText.vue'
-import { apiService } from './services/apiService'
+import SessionTable from './extensions/SessionTable'
+import { apiService, createAdminClient } from './services/apiService'
 
 export const registerGlobalComponents = (app: App) => {
   app.use(Kongponents)
+  app.mixin({ components: { KTableData: SessionTable } })
+  app.provide('get-axios-instance', createAdminClient)
   app.component('VueFormGenerator', VueFormGenerator)
   app.provide(FORMS_API_KEY, {
     getOne: (entity: string, id: string) => {
