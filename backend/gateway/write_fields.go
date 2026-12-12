@@ -136,12 +136,27 @@ var writeFields = map[string]writeSchema{
 		"sources": func(v any) bool { return v == nil }, "destinations": func(v any) bool { return v == nil },
 	},
 	"plugins": {
-		"name": writeEnum("basic-auth", "rate-limiting", "king-demo"), "enabled": writeBool, "tags": writeNullable(writeStrings), "protocols": writeStrings,
+		"name": func(v any) bool { name, ok := v.(string); return ok && writeConfigs[name] != nil }, "enabled": writeBool, "tags": writeNullable(writeStrings), "protocols": writeStrings,
 		"service": writeNullable(writeRelation), "route": writeNullable(writeRelation), "consumer": func(v any) bool { return v == nil },
 		"instance_name": writeNullable(writeIdentifier), "ordering": func(v any) bool { return v == nil },
 	},
 }
+var writeCORSMethod = writeEnum("GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS", "TRACE", "CONNECT")
+
 var writeConfigs = map[string]writeSchema{
+	"cors": {
+		"origins": writeNullable(writeStrings), "headers": writeNullable(writeStrings), "exposed_headers": writeNullable(writeStrings),
+		"methods": writeNullable(func(v any) bool {
+			methods, ok := v.([]any)
+			for _, method := range methods {
+				if !writeCORSMethod(method) {
+					return false
+				}
+			}
+			return ok
+		}),
+		"max_age": writeNullable(writeNumber), "credentials": writeBool, "private_network": writeBool, "preflight_continue": writeBool,
+	},
 	"basic-auth": {"hide_credentials": writeBool, "anonymous": writeNullable(writeIdentifier), "realm": writeNullable(writeString)},
 	"rate-limiting": {
 		"second": writeNullable(writeNumber), "minute": writeNullable(writeNumber), "hour": writeNullable(writeNumber), "day": writeNullable(writeNumber), "month": writeNullable(writeNumber), "year": writeNullable(writeNumber),

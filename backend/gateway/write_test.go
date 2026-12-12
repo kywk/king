@@ -124,8 +124,18 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	}
 }
 
+func TestWriteCORSConfig(t *testing.T) {
+	body, ok := writeDecode([]byte(`{"name":"cors","config":{"origins":["*"],"headers":["Authorization"],"methods":["GET"],"exposed_headers":null,"credentials":false,"private_network":false,"max_age":600,"preflight_continue":true}}`))
+	op := writeOperation{kind: "plugins", method: "POST", body: body}
+	if !ok || !op.validate(nil) || writeProject("plugins", body)["name"] != "cors" {
+		t.Fatal("valid CORS plugin rejected")
+	}
+}
+
 func TestWriteRejectsAmbiguousOrUnregisteredConfig(t *testing.T) {
 	for _, raw := range []string{
+		`{"name":"cors","config":{"headers":{"Authorization":"hidden"}}}`,
+		`{"name":"cors","config":{"methods":["INVALID"]}}`,
 		`{"name":"king-demo","config":{"token":"[REDACTED]"}}`,
 		`{"name":"king-demo","config":{"labels":[1]}}`,
 		`{"name":"basic-auth","config":{"hide_credentials":true,"hide_credentials":false}}`,

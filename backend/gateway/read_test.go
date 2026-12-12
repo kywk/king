@@ -19,7 +19,11 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/":
-			fmt.Fprint(w, `{"version":"3.9","configuration":{"role":"traditional","pg_password":"hidden"},"plugins":{"available_on_server":{"king-demo":{"priority":0,"version":"1.0.0"}}}}`)
+			fmt.Fprint(w, `{"version":"3.9","configuration":{"role":"traditional","pg_password":"hidden"},"plugins":{"available_on_server":{"cors":true,"key-auth":true,"basic-auth":false,"king-demo":{"priority":0,"version":"1.0.0"}}}}`)
+		case "/schemas/plugins/cors":
+			fmt.Fprint(w, `{"fields":[{"config":{"fields":[{"credentials":{"type":"boolean","default":false}}]}}]}`)
+		case "/plugins/p1":
+			fmt.Fprint(w, `{"name":"cors","config":{"headers":["Authorization"],"private_network":false,"token":"hidden"}}`)
 		case "/schemas/plugins/king-demo":
 			fmt.Fprint(w, `{"fields":[{"token":{"type":"string","default":"hidden"}},{"message":{"default":"hello"}}]}`)
 		case "/services/orders/routes":
@@ -53,6 +57,9 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		want         string
 	}{
 		{"GET", "", 200, `"edition":"community"`},
+		{"GET", "/plugins/enabled", 200, `{"enabled_plugins":["cors","king-demo"]}`},
+		{"GET", "/schemas/plugins/cors", 200, `"default":false`},
+		{"GET", "/plugins/p1", 200, `"headers":["Authorization"],"private_network":false`},
 		{"GET", "/schemas/plugins/king-demo", 200, `"default":"hello"`},
 		{"GET", "/schemas/plugins/unloaded", 404, "NOT_FOUND"},
 		{"GET", "/services/orders/routes?size=25", 200, readPrefix + "/services/orders/routes?offset=a%2B%2F%3D"},

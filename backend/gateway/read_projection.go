@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -82,7 +83,7 @@ var readConfigKeys = map[string]string{
 	"basic-auth":    "hide_credentials anonymous realm",
 	"key-auth":      "key_names hide_credentials anonymous key_in_header key_in_query key_in_body run_on_preflight",
 	"rate-limiting": "second minute hour day month year policy limit_by fault_tolerant hide_client_headers sync_rate",
-	"cors":          "origins methods exposed_headers credentials max_age preflight_continue",
+	"cors":          "origins methods headers exposed_headers credentials private_network max_age preflight_continue",
 }
 
 // Registered plugin settings are scalars or flat arrays, never arbitrary records.
@@ -132,6 +133,16 @@ func (op readOperation) project(obj readObject, origin, prefix string) readObjec
 	switch {
 	case op.path == "/":
 		return readRoot(obj)
+	case op.path == "/plugins/enabled":
+		plugins, _ := obj["plugins"].(readObject)
+		names := []string{}
+		for name := range writeConfigs {
+			if readPluginLoaded(plugins["available_on_server"], name) {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		return readObject{"enabled_plugins": names}
 	case op.path == "/status":
 		database, _ := obj["database"].(readObject)
 		server, _ := obj["server"].(readObject)
@@ -150,7 +161,7 @@ func (op readOperation) project(obj readObject, origin, prefix string) readObjec
 		return readFields(obj, "ok")
 	case op.plugin != "":
 		schema := readFields(obj, "name fields entity_checks primary_key endpoint_key cache_key")
-		scrubReadSchema(schema, false)
+		op.scrubReadSchema(schema, false)
 		return schema
 	case !op.list:
 		return readEntity(op.resource, obj)
@@ -195,11 +206,11 @@ func (op readOperation) project(obj readObject, origin, prefix string) readObjec
 var sensitiveReadKey = regexp.MustCompile(`(?i)secret|passw|passwd|token|key|credential|authorization|cookie|private|certificate|signature|bearer|dsn`)
 
 // Keep field definitions for the form, but never expose secret or record defaults.
-func scrubReadSchema(value any, sensitive bool) {
+func (op readOperation) scrubReadSchema(value any, sensitive bool) {
 	switch v := value.(type) {
 	case []any:
 		for _, item := range v {
-			scrubReadSchema(item, sensitive)
+			op.scrubReadSchema(item, sensitive)
 		}
 	case readObject:
 		sensitive = sensitive || v["encrypted"] == true || v["referenceable"] == true || v["sensitive"] == true
@@ -212,7 +223,10 @@ func scrubReadSchema(value any, sensitive bool) {
 			if k == "example" || k == "examples" {
 				delete(v, k)
 			}
-			scrubReadSchema(item, sensitive || sensitiveReadKey.MatchString(k))
+			// CORS flags contain booleans, not credentials or private data.
+			field, _ := item.(readObject)
+			corsFlag := op.plugin == "cors" && (k == "credentials" || k == "private_network") && writeBool(field["default"])
+			op.scrubReadSchema(item, sensitive || sensitiveReadKey.MatchString(k) && !corsFlag)
 		}
 	}
 }
