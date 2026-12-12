@@ -222,6 +222,10 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		}
 		return obj, status
 	}
+	if op.path == "/plugins/enabled" {
+		// Use the same loaded-plugin inventory as schema requests.
+		path = "/"
+	}
 	if op.plugin != "" {
 		root, status := fetch("GET", "/", nil)
 		if status == 0 {

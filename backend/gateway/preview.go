@@ -249,7 +249,7 @@ func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
 	if prefix == "/config" {
 		check = writeConfigs[writePluginName(op.body, p.before)][k]
 	}
-	if k == "token" || k == "headers" || check == nil || !check(v) {
+	if k == "token" || (k == "headers" && prefix != "/config") || check == nil || !check(v) {
 		return "[REDACTED]"
 	}
 	return v
