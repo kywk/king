@@ -15,6 +15,9 @@ func (t TargetAccess) Granted(scope string) bool {
 }
 
 func (t TargetAccess) Allows(kind string) bool {
+	if kind == "iam" {
+		return t.WorkspaceID == "" && t.Granted(kind)
+	}
 	if !t.Enterprise {
 		return t.WorkspaceID == "" && kind != "workspaces"
 	}

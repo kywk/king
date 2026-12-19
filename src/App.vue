@@ -3,6 +3,7 @@
     :sidebar-top-items="sidebarItems"
   >
     <template #navbar-right>
+      <IAMNative v-if="hasCapability('iam-native.read')" />
       <SessionControls />
     </template>
     <template #sidebar-header>
@@ -16,6 +17,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { AppLayout, type SidebarPrimaryItem } from '@kong-ui-public/app-layout'
+import IAMNative from './extensions/IAMNative.vue'
 import SessionControls from './extensions/SessionControls.vue'
 import { registry } from './extensions/registry'
 import { canOpen, hasCapability } from './extensions/session'

@@ -69,6 +69,9 @@ func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path str
 }
 
 func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, error) {
+	if op.kind == "iam" {
+		return op.iamPlan(ctx, c)
+	}
 	if op.kind == "workspaces" {
 		return op.workspacePlan(ctx, c)
 	}

@@ -78,6 +78,9 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	if demo {
 		out.Operations = append(out.Operations, operation{ID: "king-demo.read"})
 	}
+	if err == nil && p.nativeIAMAllowed(t, root) {
+		out.Operations = append(out.Operations, operation{ID: "iam-native.read"})
+	}
 	version, _ := root.data["version"].(string)
 	switch {
 	case err != nil || root.status != 200 || version == "":
@@ -87,6 +90,10 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	default:
 		for _, kind := range writeKinds {
 			if !t.Allows(kind) || !p.allows(t.Slug, kind) {
+				continue
+			}
+			if kind == "iam" {
+				out.iamCapabilities(ctx, c)
 				continue
 			}
 			if kind == "workspaces" {

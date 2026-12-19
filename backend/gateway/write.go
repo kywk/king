@@ -38,7 +38,7 @@ type writeOperation struct {
 	preview, requirePreview                    bool
 }
 
-var writeKinds = []string{"workspaces", "services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
+var writeKinds = []string{"iam", "workspaces", "services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
 
 type WritePolicy struct {
 	environments []string
@@ -62,7 +62,7 @@ func NewWritePolicy(environments, resources string) (WritePolicy, error) {
 }
 
 func (p WritePolicy) allows(slug, kind string) bool {
-	return slices.Contains(p.environments, slug) && (p.resources == nil && kind != "workspaces" && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
+	return slices.Contains(p.environments, slug) && (p.resources == nil && kind != "iam" && kind != "workspaces" && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
 }
 
 func (p WritePolicy) Capabilities(slug string) []string {
@@ -179,7 +179,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if !t.Allows(op.kind) || !p.allows(t.Slug, op.kind) {
 		return op, store.ErrForbidden
 	}
-	if op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind) {
+	if op.kind == "iam" || op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind) {
 		op.requirePreview = true
 	} else if op.preview && !t.IsProduction {
 		return op, writeInvalid
@@ -349,7 +349,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if op.preview {
 			previewID = writePreviewID()
 		}
-		if op.method == "POST" && (tlsKind(op.kind) || secretKind(op.kind) || op.kind == "consumers" || op.kind == "services" && op.body["name"] == nil) {
+		if op.method == "POST" && (op.kind == "iam" || tlsKind(op.kind) || secretKind(op.kind) || op.kind == "consumers" || op.kind == "services" && op.body["name"] == nil) {
 			if !op.requirePreview {
 				previewID = writePreviewID()
 			}
@@ -373,7 +373,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
 			}
 		}
-		auth := store.Write{Scope: target.WriteScope(op.kind), TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind)}
+		auth := store.Write{Scope: target.WriteScope(op.kind), TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: op.kind == "iam" || op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind)}
 		var proof *store.Proof
 		if op.requirePreview {
 			proof = plan.proof(key, previewID, auth, op, client.secret)
