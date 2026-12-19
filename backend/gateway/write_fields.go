@@ -110,7 +110,7 @@ type writeSchema map[string]func(any) bool
 
 var writeFields = map[string]writeSchema{
 	"services": {
-		"name": writeIdentifier, "enabled": writeBool, "tags": writeNullable(writeStrings),
+		"name": writeNullable(writeIdentifier), "enabled": writeBool, "tags": writeNullable(writeStrings),
 		"host": func(v any) bool { return writeString(v) && v != "" && !strings.ContainsAny(v.(string), "@/?# ") },
 		"port": writeNumber, "protocol": writeEnum("http", "https", "grpc", "grpcs", "tcp", "tls", "udp", "tls_passthrough", "ws", "wss"),
 		"path": writeNullable(writeString), "retries": writeNumber, "connect_timeout": writeNumber, "read_timeout": writeNumber, "write_timeout": writeNumber,
@@ -202,7 +202,10 @@ func (op writeOperation) validate(before writeObject) bool {
 	if op.kind == "plugins" && op.body["name"] != nil && op.body["name"] != name {
 		return false
 	}
-	return op.method != "POST" || writeIdentifier(op.body["name"]) && (op.kind != "services" || op.body["host"] != nil)
+	if op.kind == "services" {
+		return op.method != "POST" || op.body["host"] != nil
+	}
+	return op.method != "POST" || writeIdentifier(op.body["name"])
 }
 
 // Project only typed fields. Never copy arbitrary nested objects from Kong.

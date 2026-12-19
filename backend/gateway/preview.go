@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 
@@ -128,7 +129,15 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		return plan, writeInvalid
 	}
 	if op.method == "POST" {
-		plan.id = op.body["name"].(string)
+		if op.serviceID != "" {
+			plan.id = op.serviceID
+			op.body["id"] = plan.id
+		} else {
+			plan.id, _ = op.body["name"].(string)
+			if plan.id == "" {
+				return plan, writeInvalid
+			}
+		}
 		if op.kind == "plugins" {
 			if err := op.pluginAbsent(ctx, c, plan.path); err != nil {
 				return plan, err
@@ -178,6 +187,15 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		plan.scope["schema"] = schema
 	}
 	return plan, nil
+}
+
+// Derive a stable UUID from the random preview nonce without exposing the nonce.
+// Both phases check absence by this ID and Kong enforces it on POST.
+func newServiceID(nonce string) string {
+	b := sha256.Sum256([]byte("king.service.v1." + nonce))
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 func writePreviewID() string {

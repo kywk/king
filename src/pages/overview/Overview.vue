@@ -4,6 +4,15 @@
     <KCard :title="t('overview.info.gateway.title')">
       <ResourceFields :fields="gateway" />
     </KCard>
+    <KCard :title="t('overview.info.node.title')">
+      <ResourceFields :fields="node" />
+    </KCard>
+    <KCard :title="t('overview.info.port.title')">
+      <ResourceFields :fields="ports" />
+    </KCard>
+    <KCard :title="t('overview.info.datastore.title')">
+      <ResourceFields :fields="datastore" />
+    </KCard>
     <KCard
       v-if="environment"
       title="Environment"
@@ -67,7 +76,25 @@ const version = computed(() => infoStore.kongVersion ? `${formatVersion(infoStor
 const gateway = computed(() => ({
   [t('overview.info.gateway.edition')]: infoStore.kongEdition ?? 'Unknown',
   [t('overview.info.gateway.version')]: infoStore.kongVersion ?? 'Unknown',
-  [t('overview.info.datastore.title')]: infoStore.infoConfig.database ?? 'Unknown',
+}))
+// Keep the BFF's restricted root projection. Never infer listeners from the UI origin.
+const masked = 'Hidden by policy'
+const node = computed(() => ({
+  [t('overview.info.node.address')]: masked,
+  [t('overview.info.node.hostname')]: masked,
+}))
+const ports = computed(() => ({
+  [t('overview.info.port.port')]: masked,
+  [t('overview.info.port.ssl')]: masked,
+  [t('overview.info.port.proxy')]: masked,
+  [t('overview.info.port.proxy.ssl')]: masked,
+}))
+const datastore = computed(() => ({
+  [t('overview.info.datastore.type')]: infoStore.infoConfig.database ?? 'Unknown',
+  [t('overview.info.datastore.user')]: masked,
+  [t('overview.info.datastore.host')]: masked,
+  [t('overview.info.datastore.port')]: masked,
+  [t('overview.info.datastore.ssl')]: masked,
 }))
 const access = computed(() => ({
   Name: environment.value ? environmentLabel(environment.value) : '',

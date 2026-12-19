@@ -1,6 +1,13 @@
 <template>
   <PageHeader :title="t('entities.service.detail.title', { name: titleName })">
     <HeaderBackButton entity="service" />
+    <KButton
+      v-if="hasCapability('services.create')"
+      :to="{ name: 'service-create' }"
+      appearance="secondary"
+    >
+      {{ t('entities.service.create.form.title') }}
+    </KButton>
     <HeaderEditButton
       v-if="hasCapability('services.update')"
       entity="service"

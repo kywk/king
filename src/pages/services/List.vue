@@ -10,6 +10,7 @@
     </template>
   </PageHeader>
   <GatewayServiceList
+    :key="revision"
     :cache-identifier="tableKey('services')"
     :config="serviceListConfig"
     :can-create="async () => hasCapability('services.create')"
@@ -23,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, provide, reactive, ref } from 'vue'
 import { GatewayServiceList, type EntityRow } from '@kong-ui-public/entities-gateway-services'
 import type { FilterSchema } from '@kong-ui-public/entities-shared'
 import { tableKey, useListGeneralConfig } from '@/composables/useListGeneralConfig'
@@ -32,11 +33,18 @@ import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
 import { canRead, hasCapability } from '@/extensions/session'
+import { createAdminClient } from '@/services/apiService'
 import { EntityType } from '@/types'
 
 defineOptions({
   name: 'ServiceList',
 })
+
+const revision = ref(0)
+provide('get-axios-instance', (options: Parameters<typeof createAdminClient>[0]) =>
+  createAdminClient(options, () => {
+    revision.value++
+  }))
 
 const toaster = useToaster()
 const { t } = useI18n()
@@ -63,7 +71,7 @@ const filterSchema: FilterSchema = {
   },
   protocol: {
     type: 'select',
-    values: ['tcp', 'tls', 'udp', 'grpc', 'grpcs', 'http', 'https', 'ws', 'wss'],
+    values: ['tcp', 'tls', 'tls_passthrough', 'udp', 'grpc', 'grpcs', 'http', 'https', 'ws', 'wss'],
   },
   host: {
     type: 'text',
