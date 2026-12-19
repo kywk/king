@@ -59,7 +59,7 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	}
 	out := capabilityList{Limitations: []string{}}
 	out.Scope.Environment = t.Slug
-	for _, kind := range []string{"services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis"} {
+	for _, kind := range []string{"services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"} {
 		out.Operations = append(out.Operations, operation{ID: kind + ".list"}, operation{ID: kind + ".get"})
 	}
 	out.Operations = append(out.Operations, operation{ID: "status.read"}, operation{ID: "health.list"})

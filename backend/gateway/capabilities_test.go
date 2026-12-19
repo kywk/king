@@ -15,7 +15,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 	t.Setenv("KING_SECRET_TEST_CAPS", "fixture")
 	for _, tc := range []struct {
 		name, env, version, database, role string
-		loaded, schema, services, plugins  bool
+		loaded, schema, writable, plugins  bool
 		limitation                         string
 	}{
 		{"allowed", "dev", "3.9.5", "postgres", "traditional", true, true, true, true, ""},
@@ -37,7 +37,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 					fmt.Fprintf(w, `{"version":%q,"configuration":{"database":%q,"role":%q},"plugins":{"available_on_server":{"cors":%t,"unknown":true}}}`, tc.version, tc.database, tc.role, tc.loaded)
 					return
 				}
-				if !tc.services || !tc.loaded || r.URL.Path != "/schemas/plugins/cors" {
+				if !tc.writable || !tc.loaded || r.URL.Path != "/schemas/plugins/cors" {
 					t.Errorf("unexpected probe %s", r.URL.Path)
 				}
 				if !tc.schema {
@@ -47,7 +47,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 				fmt.Fprint(w, `{"fields":[{"config":{"type":"record"}}]}`)
 			}))
 			defer server.Close()
-			p, err := NewWritePolicy(tc.env, "dev:services,dev:plugins")
+			p, err := NewWritePolicy(tc.env, "dev:services,dev:plugins,dev:consumers,dev:certificates,dev:keys,dev:key-sets,dev:vaults")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +65,17 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 					t.Fatal(op)
 				}
 			}
-			if !ids["services.list"] || ids["routes.create"] || ids["consumers.delete"] || ids["king-demo.read"] || ids["services.update"] != tc.services || ids["plugins.create"] != tc.plugins || (tc.limitation != "" && !slices.Contains(result.Limitations, tc.limitation)) {
+			for _, kind := range []string{"services", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"} {
+				if !ids[kind+".list"] || !ids[kind+".get"] {
+					t.Errorf("missing read operations for %s", kind)
+				}
+			}
+			for _, id := range []string{"services.update", "consumers.delete", "certificates.create", "keys.update", "key-sets.delete", "vaults.create"} {
+				if ids[id] != tc.writable {
+					t.Errorf("%s = %t, want %t", id, ids[id], tc.writable)
+				}
+			}
+			if ids["routes.create"] || ids["upstreams.update"] || ids["targets.create"] || ids["snis.delete"] || ids["king-demo.read"] || ids["plugins.create"] != tc.plugins || (tc.limitation != "" && !slices.Contains(result.Limitations, tc.limitation)) {
 				t.Fatal(result)
 			}
 		})

@@ -49,7 +49,7 @@ func main() {
 	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
 	handler, err := auth.New(ctx, db, auth.Config{
 		Capabilities: func(env store.Environment) []string {
-			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read", "certificates.read", "ca_certificates.read", "snis.read"}
+			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read", "certificates.read", "ca_certificates.read", "snis.read", "keys.read", "key-sets.read", "vaults.read"}
 			caps = append(caps, writes.Capabilities(env.Slug)...)
 			if slices.Contains(demo, env.Slug) {
 				caps = append(caps, "king-demo.read")

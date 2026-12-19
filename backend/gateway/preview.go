@@ -100,6 +100,11 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 			return plan, err
 		}
 	}
+	if secretKind(op.kind) {
+		if err := op.resolveSecret(ctx, c, &plan); err != nil {
+			return plan, err
+		}
+	}
 	if tlsKind(op.kind) {
 		if err := op.resolveTLS(ctx, c, &plan); err != nil {
 			return plan, err
@@ -268,7 +273,7 @@ func (p writePlan) diff(op writeOperation) []writeObject {
 			if exists == present && reflect.DeepEqual(a, b) {
 				continue
 			}
-			if path == "/config" {
+			if path == "/config" && op.kind != "vaults" {
 				old, _ := a.(writeObject)
 				next, _ := b.(writeObject)
 				walk(path, old, next)
@@ -302,7 +307,7 @@ func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
 	if tlsKind(op.kind) && k == "cert" {
 		return tlsMetadata(v)
 	}
-	if k == "key" {
+	if k == "key" || k == "jwk" || k == "pem" || op.kind == "vaults" && k == "config" {
 		return "[REDACTED]"
 	}
 	check := writeFields[op.kind][k]

@@ -19,6 +19,9 @@
         role="region"
         tabindex="0"
       >
+        <p v-if="write.preview.secretImpact?.references">
+          Referenced by <code>{{ write.preview.secretImpact.references.join(', ') || 'None' }}</code>
+        </p>
         <template v-if="write.preview.tlsImpact">
           <p v-if="write.preview.tlsImpact.certificate">
             Target certificate <code>{{ formatValue(write.preview.tlsImpact.certificate) }}</code>
@@ -66,10 +69,10 @@
         Preview expired. Cancel and review again.
       </p>
       <p
-        v-else-if="write.preview.tlsImpact?.blocked"
+        v-else-if="write.preview.tlsImpact?.blocked || write.preview.secretImpact?.blocked"
         role="alert"
       >
-        Remove the listed references before deleting this certificate.
+        Remove the listed references before deleting this resource.
       </p>
       <template v-else-if="deleting">
         <p
@@ -135,13 +138,14 @@ const dialog = ref<HTMLDialogElement>()
 const typedId = ref('')
 const operations = { add: 'Add', remove: 'Remove', replace: 'Replace' }
 const title = !props.write ? 'Outcome unknown. Do not retry.'
-  : props.write.preview.tlsImpact ? 'Review TLS changes' : 'Review production changes'
+  : props.write.preview.secretImpact ? 'Review key or vault changes'
+    : props.write.preview.tlsImpact ? 'Review TLS changes' : 'Review production changes'
 const deleting = props.write?.method === 'DELETE'
 const target = props.write?.preview.deleteTarget
 const validTarget = typeof target === 'string' && /^[!-~]+$/.test(target)
 const deadline = Date.parse(props.write?.preview.expiresAt ?? '')
 const expired = ref(!(deadline > Date.now()))
-const canConfirm = computed(() => !props.write?.preview.tlsImpact?.blocked && !expired.value && (!deleting || (validTarget && typedId.value === target)))
+const canConfirm = computed(() => !props.write?.preview.secretImpact?.blocked && !props.write?.preview.tlsImpact?.blocked && !expired.value && (!deleting || (validTarget && typedId.value === target)))
 const idMismatch = computed(() => typedId.value.length > 0 && typedId.value !== target)
 let timer: number | undefined
 
