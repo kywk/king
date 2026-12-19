@@ -1,5 +1,7 @@
 # King BFF 與 Kong Admin API 契約
 
+下一階段契約見 [B11–B22 設計](replacement.md)，尚未實作。
+
 [OpenAPI](openapi.yaml) 定義 King 自有端點。此處定義 Gateway 代理行為，兩份文件共同描述 King 管理介面。首版由部署流程匯入環境與角色，不提供其線上 CRUD。
 
 ## 請求與回應

@@ -1,6 +1,10 @@
 # King 文件索引
 
+**下一階段開工**　[替代規格](replacement-spec.md) · [架構與流程圖](architecture/replacement.md) · [API 設計](api/replacement.md) · [分批計畫](development/replacement-plan.md) · [任務單](development/replacement-tasks.md) · [驗收](development/replacement-acceptance.md)
+
 **接手入口**　[目前狀態與下一步](development/handoff.md) · [依模組選擇測試](../DEVELOPMENT.md)
+
+**官方後臺替代目標**　[功能覆蓋與驗收缺口](development/official-coverage.md) · [替代範圍](adr/0008-manager-replacement-scope.md) · [管理連線與個人授權](adr/0009-management-identity-boundary.md)
 
 **B1–B10 已完成本機整合，尚未放行至公司環境。** [最新進度](development/next.md)及[B1–B6 紀錄](development/delivery.md)列出各批實測、限制與發行條件。使用 [King 快速驗證](../README.md)重建隔離環境。
 

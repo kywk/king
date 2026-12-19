@@ -2,6 +2,19 @@
 
 首版只在建置時載入管理介面擴充。沿用官方 Vue 3、Vue Router、Kongponents 與設計變數。既有頁面只新增必要接點，不複製整套元件庫。目前可參照 src/extensions/registry.ts、resources/status.ts、resources/king-demo.ts 與 plugins/king-demo.ts。
 
+## 共用介面元件
+
+以 Kong Manager OSS v3.9.0.0 為基準。沿用官方側欄順序、英文名稱與表單流程，企業功能排在既有資源之後。只顯示當前環境允許的操作。新增頁面先從下表選元件，色彩、字級、間距沿用 Kong 設計變數。
+
+| 情境 | 共用元件 | 操作規則 |
+| --- | --- | --- |
+| 清單、詳情與表單 | `@kong-ui-public/entities-*`、`PageHeader`、`KTabs` | 沿用官方工具列、返回按鈕與分頁網址。唯讀時標示 Read only，關閉新增、修改、刪除與開關 |
+| 概覽與企業唯讀頁 | [ResourcePage](../../src/extensions/resources/ResourcePage.vue)、[ResourceFields](../../src/extensions/resources/ResourceFields.vue) | read 回傳已驗證欄位。可選的 badges 依欄名指定 KBadge 樣式，保留文字狀態。共用載入、空白、錯誤與重試流程 |
+| 環境及帳號 | [SessionControls](../../src/extensions/SessionControls.vue) | 原生 select 支援鍵盤。窄螢幕保留環境，Account 提供每頁筆數及登出 |
+| 正式環境寫入 | [WriteConfirmation](../../src/extensions/WriteConfirmation.vue) | 顯示環境、操作路徑、前後差異，預覽逾期須重新確認 |
+
+新增巢狀分頁時，同步檢查側欄、路由權限、登入回跳白名單與後端授權。用 [本機 LDAP 測試](../../tests/playwright/king-ldap.mjs) 在 Chromium 與 WebKit 驗證桌面、窄螢幕及跨環境操作。
+
 ## King Demo 操作
 
 在測試環境從 Service 或 Route 開啟 Plugins，選取 king-demo，在 View Advanced Parameters 展開 message 與 labels。只使用測試值。正式標記的測試環境會先顯示預覽。取消後重新開啟原資源，確認沒有新增實例。此範例不支援 Consumer。

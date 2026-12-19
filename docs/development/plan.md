@@ -1,5 +1,7 @@
 # King 分批交付計畫
 
+新批次依 [B11–B22 實作計畫](replacement-plan.md)執行。
+
 **接續工作**　由[交接清單](handoff.md)安排後續回歸、公司串接與放行。本頁保留原始批次及驗收門檻。
 
 [文件入口](../README.md) · [產品規格](../spec.md) · [可派工任務](tasks.md) · [驗收案例](acceptance.md)

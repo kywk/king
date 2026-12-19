@@ -1,5 +1,9 @@
 # King 首版產品規格
 
+下一階段請讀 [B11–B22 替代規格](replacement-spec.md)。
+
+後續產品目標依[官方後臺替代範圍](adr/0008-manager-replacement-scope.md)及[管理連線授權邊界](adr/0009-management-identity-boundary.md)擴大至自管 Enterprise。近期優先一比一還原官方操作，實作與驗收進度見[功能盤點](development/official-coverage.md)。本頁保留首版的放行邊界。
+
 本頁定義 K01–K09 的驗收目標。實際開放的頁面、可寫外掛、版本限制及公司驗收缺口見[目前支援範圍](development/handoff.md#已驗證的邊界)。
 
 **交付目標**　平台管理員用熟悉的 Kong Manager OSS 介面管理多套 PostgreSQL 模式的 Gateway，安全操作公司外掛，且能辨別每一次寫入的目標及結果。驗收採 [分批測試案例](development/acceptance.md)。以下描述目標行為，未代表已上線。

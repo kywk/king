@@ -1,5 +1,7 @@
 # 分批驗收與回歸測試
 
+後續案例見 [B11–B22 驗收矩陣](replacement-acceptance.md)。
+
 **執行狀態**　[初版基線](delivery.md)與[後續回歸](next.md)記錄已跑項目。現有 F1 使用 DEV 與模擬 PROD，F2 使用本機 IdP，F3 使用 king-demo。瀏覽器整合使用 1440×960。公司 UAT、真實外掛及下列雙尺寸視覺比較仍待驗收，依[交接清單](handoff.md)追蹤。
 
 本文件定義驗收案例，執行結果由各批次另附。對照[實作計畫](plan.md)、[OpenAPI](../api/openapi.yaml)、[代理契約](../api/proxy.md)與[維運手冊](../operations.md)。所有破壞性操作與故障注入只在可重建的隔離環境執行。

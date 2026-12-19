@@ -1,5 +1,7 @@
 # 管理資料與一致性
 
+後續管理庫與範圍演進見[替代架構](replacement.md)。
+
 King 的獨立 PostgreSQL 只存管理所需資訊。Kong 實體與完整外掛設定不複製進 King。以下為邏輯模型，實體欄位與索引以[遷移 001_management](../../backend/store/migrations/001_management.sql)為準。
 
 ```mermaid

@@ -1,5 +1,7 @@
 # 系統架構與請求流程
 
+後續版本的登入、範圍、變更及查核設計見[官方管理後臺替代架構](replacement.md)。
+
 [規格](../spec.md) · [資料模型](data.md) · [介面擴充](extensions.md) · [BFF 契約](../api/openapi.yaml) · [代理規則](../api/proxy.md)
 
 ## 部署與信任邊界

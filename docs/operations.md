@@ -1,5 +1,7 @@
 # King 發行與維運手冊
 
+官方管理後臺接管順序與轉回程序見[新批次計畫](development/replacement-plan.md)。
+
 [歷史基線](development/delivery.md)、[最新演練紀錄](development/next.md)與[獨立部署程序](../deploy/release/README.md)分開維護。上線仍須依[驗收案例](development/acceptance.md)放行。排程、內部環境連線及正式發行尚未啟用。
 
 ## 已完成的演練與停寫操作
