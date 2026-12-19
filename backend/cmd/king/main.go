@@ -39,6 +39,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	recovery, err := gateway.NewWritePolicy(os.Getenv("KING_AUDIT_RECOVERY_ENVIRONMENTS"), os.Getenv("KING_AUDIT_RECOVERY_RESOURCES"))
+	if err != nil {
+		log.Fatal("invalid KING_AUDIT_RECOVERY_RESOURCES: expected comma-separated environment:resource pairs")
+	}
 	ctx := context.Background()
 	db, err := store.Open(ctx, os.Getenv("KING_DATABASE_URL"))
 	if err != nil {
@@ -49,6 +53,7 @@ func main() {
 		Read:      strings.Split(os.Getenv("KING_AUDIT_READ_ENVIRONMENTS"), ","),
 		Reconcile: strings.Split(os.Getenv("KING_AUDIT_RECONCILE_ENVIRONMENTS"), ","),
 		Writes:    writes,
+		Recovery:  recovery,
 	}
 	var governance store.Governance
 	config := auth.Config{

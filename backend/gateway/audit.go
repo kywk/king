@@ -23,6 +23,29 @@ import (
 type AuditPolicy struct {
 	Read, Reconcile []string
 	Writes          WritePolicy
+	Recovery        WritePolicy
+}
+
+// Recovery must never expand the resource list of a write-enabled environment.
+func (p AuditPolicy) reconciliationKinds(slug string) []string {
+	if !slices.Contains(p.Reconcile, slug) {
+		return nil
+	}
+	policy := p.Writes
+	if !slices.Contains(policy.environments, slug) {
+		// Unlike normal writes, an empty recovery resource list grants nothing.
+		if len(p.Recovery.resources) == 0 {
+			return nil
+		}
+		policy = p.Recovery
+	}
+	var kinds []string
+	for _, kind := range writeKinds {
+		if policy.allows(slug, kind) {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
 }
 
 func (p AuditPolicy) Capabilities(slug string) []string {
@@ -30,7 +53,7 @@ func (p AuditPolicy) Capabilities(slug string) []string {
 		return nil
 	}
 	result := []string{"audit.read"}
-	if slices.Contains(p.Reconcile, slug) && len(p.Writes.Capabilities(slug)) > 0 {
+	if len(p.reconciliationKinds(slug)) > 0 {
 		result = append(result, "audit.reconcile")
 	}
 	return result
@@ -150,14 +173,15 @@ func (p AuditPolicy) Serve(w http.ResponseWriter, r *http.Request, hash []byte, 
 			return
 		}
 		var kinds []string
-		for _, kind := range writeKinds {
-			if t.Allows(kind) && p.Writes.allows(t.Slug, kind) {
-				kinds = append(kinds, kind)
+		for _, kind := range p.reconciliationKinds(t.Slug) {
+			if !t.Allows(kind) {
+				continue
 			}
-		}
-		if t.Allows("consumers") && p.Writes.allows(t.Slug, "consumers") {
-			for kind := range credentials {
-				kinds = append(kinds, kind)
+			kinds = append(kinds, kind)
+			if kind == "consumers" {
+				for credential := range credentials {
+					kinds = append(kinds, credential)
+				}
 			}
 		}
 		err = db.ResolveOwn(ctx, auth, id, v, kinds)
