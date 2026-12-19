@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { preview } from 'vite'
 import { chromium, webkit, expect, request } from '@playwright/test'
@@ -181,8 +182,33 @@ async function checkForms(page) {
   }
 }
 
+async function checkKeySetDetail(page) {
+  // Keep fixture writes outside the BFF audit trail.
+  const admin = 'http://127.0.0.1:18001/key-sets'
+  const name = 'king-f1-' + randomUUID()
+  const created = await fetch(admin, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+  })
+  expect(created.status).toBe(201)
+  const { id } = await created.json()
+  try {
+    const route = '/dev/key-sets/' + id
+    const [detail] = await Promise.all([
+      page.waitForResponse(res => res.request().method() === 'GET' &&
+        res.url().split('?')[0] === origin + '/api/environments/dev/admin/key-sets/' + id),
+      page.goto(route),
+    ])
+    expect(detail.status()).toBe(200)
+    await expect(page.locator('body')).toContainText(name, { useInnerText: true })
+    await expect(page.locator('body')).toContainText(id, { useInnerText: true })
+    expect(new URL(page.url()).pathname).toBe(route)
+  } finally {
+    expect((await fetch(admin + '/' + id, { method: 'DELETE' })).status).toBe(204)
+  }
+}
+
 async function checkBrowser(engine) {
-  const browser = await engine.launch()
+  const browser = await engine.launch(engine === chromium && process.env.KING_SMOKE_CHROME === '1' ? { channel: 'chrome' } : {})
   try {
     const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 960 } })
 
@@ -229,6 +255,7 @@ async function checkBrowser(engine) {
     await expect(dev.locator('tbody')).toContainText('alice')
     await dev.goto('/dev/consumers/33333333-3333-4333-8333-333333333333')
     await expect(dev.locator('body')).toContainText('alice')
+    if (stage === 'all') await checkKeySetDetail(dev)
     await dev.goto('/dev/consumers/create')
     await expect(dev.getByText('404', { exact: true })).toBeVisible()
     if (engine === chromium && ['all', 'browser'].includes(stage)) await checkForms(dev)
