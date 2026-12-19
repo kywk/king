@@ -54,8 +54,8 @@ func (s *Store) SavePreview(ctx context.Context, w Write, p Proof) (time.Time, e
 		if !a.production && !w.RequirePreview {
 			return ErrConflict
 		}
-		return tx.QueryRow(ctx, `INSERT INTO preview(id_hash,session_id,environment_id,revision,key_version,request_mac,before_mac)
- VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING expires_at`, p.IDHash, a.sessionID, a.environmentID, w.Revision, p.KeyVersion, p.RequestMAC, p.BeforeMAC).Scan(&expiry)
+		expiry, err = p.save(ctx, tx, a, w.Revision)
+		return err
 	})
 	return expiry, err
 }
@@ -73,15 +73,8 @@ func (s *Store) BeginWrite(ctx context.Context, w Write, p *Proof, i Intent) err
 			return ErrConflict
 		}
 		if p != nil {
-			tag, err := tx.Exec(ctx, `UPDATE preview SET used_at=clock_timestamp()
- WHERE id_hash=$1 AND session_id=$2 AND environment_id=$3 AND revision=$4
- AND key_version=$5 AND request_mac=$6 AND before_mac=$7 AND used_at IS NULL AND expires_at>clock_timestamp()`,
-				p.IDHash, a.sessionID, a.environmentID, w.Revision, p.KeyVersion, p.RequestMAC, p.BeforeMAC)
-			if err != nil {
+			if err := p.consume(ctx, tx, a, w.Revision); err != nil {
 				return err
-			}
-			if tag.RowsAffected() != 1 {
-				return ErrConflict
 			}
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO audit_event(request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome)

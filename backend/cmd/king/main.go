@@ -52,7 +52,8 @@ func main() {
 		Writes:    writes,
 	}
 	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
-	handler, err := auth.New(ctx, db, auth.Config{
+	var governance store.Governance
+	config := auth.Config{
 		Capabilities: func(env store.Environment) []string {
 			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read", "certificates.read", "ca_certificates.read", "snis.read"}
 			caps = append(caps, writes.Capabilities(env.Slug)...)
@@ -65,6 +66,10 @@ func main() {
 		Gateway: func(w http.ResponseWriter, r *http.Request, hash []byte, t store.TargetAccess) {
 			enabled := slices.Contains(demo, t.Slug)
 			prefix := "/api/environments/" + t.Slug
+			if strings.HasPrefix(r.URL.Path, prefix+"/governance") {
+				gateway.GovernanceHTTP(w, r, hash, t, db, key, governance)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, prefix+"/audit-events") {
 				audit.Serve(w, r, hash, t, db, key)
 				return
@@ -93,7 +98,9 @@ func main() {
 		LoginTTL:     duration("KING_LOGIN_TTL", 5*time.Minute),
 		SessionTTL:   duration("KING_SESSION_TTL", 8*time.Hour),
 		IdleTTL:      duration("KING_IDLE_TTL", 30*time.Minute),
-	})
+	}
+	governance = governanceConfig(ctx, db, &config)
+	handler, err := auth.New(ctx, db, config)
 	if err != nil {
 		log.Fatal(err)
 	}

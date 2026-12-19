@@ -182,11 +182,7 @@ func (s *Store) Import(ctx context.Context, m Manifest, o ImportOptions) ([]stri
 		if !o.Apply {
 			return dryRun
 		}
-		_, err = tx.Exec(ctx, `UPDATE session s SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL AND
- NOT EXISTS(SELECT FROM active_grant WHERE principal_id=s.principal_id);
- DELETE FROM preview v USING session s WHERE s.id=v.session_id AND v.used_at IS NULL AND
- NOT EXISTS(SELECT FROM active_grant a JOIN environment e ON e.id=a.environment_id
- WHERE a.principal_id=s.principal_id AND a.environment_id=v.environment_id AND e.revision=v.revision)`)
+		err = retireUnauthorized(ctx, tx)
 		if err != nil {
 			return err
 		}

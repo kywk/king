@@ -21,6 +21,8 @@ import (
 )
 
 type Config struct {
+	CanGovern                              func(context.Context, []byte, string) bool
+	GroupLogin                             func(context.Context, string, string, []byte, string, time.Time, []string) error
 	Origin, Issuer, ClientID, ClientSecret string
 	Key                                    []byte
 	Local                                  bool
@@ -195,7 +197,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	session := oauth2.GenerateVerifier()
 	hash := mac(h.Key, "session", session)
 	expires := time.Now().Add(h.SessionTTL)
-	if err := h.db.CreateSession(ctx, id.Issuer, id.Subject, hash, "v1", expires); err != nil {
+	if err := h.createSession(ctx, id, hash, expires); err != nil {
 		log.Printf("login denied requestId=%s", w.Header().Get("X-Request-Id"))
 		storeError(w, err)
 		return
