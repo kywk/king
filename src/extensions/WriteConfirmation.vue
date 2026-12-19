@@ -101,6 +101,7 @@
       </template>
     </template>
     <template v-else>
+      <AuditEvents :request-id="requestId" />
       <p>Check the resource and audit trail before making another change.</p>
       <p>Request ID <code>{{ requestId || 'unavailable' }}</code></p>
     </template>
@@ -126,6 +127,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import AuditEvents from './AuditEvents.vue'
 import { KButton } from '@kong/kongponents'
 import type { WriteRequest } from './confirmation'
 

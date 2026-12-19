@@ -95,7 +95,7 @@ func storeError(w http.ResponseWriter, err error) {
 	}
 }
 
-var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(admin(?:/.*)?|previews|capabilities)$`)
+var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(admin(?:/.*)?|previews|capabilities|audit-events(?:/[A-Za-z0-9_-]{1,128}/reconciliation)?)$`)
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-Id", oauth2.GenerateVerifier())

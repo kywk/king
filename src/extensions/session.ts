@@ -72,7 +72,7 @@ export class AccessError extends Error {
   }
 }
 
-async function request(path: string, method = 'GET', body?: string) {
+export async function request(path: string, method = 'GET', body?: string) {
   const headers = new Headers()
   if (method !== 'GET') {
     if (!identity.value) {
