@@ -50,6 +50,9 @@ func matchRead(method, path string) (readOperation, bool) {
 	if method != "GET" {
 		return op, false
 	}
+	if parts[0] == groupKind {
+		return groupRead(op, parts)
+	}
 	if parts[0] == "upstreams" {
 		return trafficRead(op, parts)
 	}
@@ -105,6 +108,10 @@ type readObject = map[string]any
 
 // Read handles an authorized environment request. The caller checks CSRF for validation.
 func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
+	WritePolicy{}.Read(w, r, target)
+}
+
+func (p WritePolicy) Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	fail := func(status int, code string) {
@@ -160,6 +167,10 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 	client, err := newConnector(target)
 	if err != nil {
 		fail(502, "UPSTREAM_ERROR")
+		return
+	}
+	if isGroup(op.resource) && !p.groupReadAllowed(r.Context(), client, target, op.resource) {
+		fail(403, "FORBIDDEN")
 		return
 	}
 	fetch := func(method, endpoint string, body []byte) (readObject, int) {

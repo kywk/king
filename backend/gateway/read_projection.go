@@ -123,6 +123,9 @@ func readFlat(v any) bool {
 }
 
 func readEntity(resource string, obj readObject) readObject {
+	if isGroup(resource) {
+		return groupProject(resource, obj)
+	}
 	if secretKind(resource) {
 		return secretProject(resource, obj)
 	}

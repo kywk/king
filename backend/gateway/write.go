@@ -38,7 +38,7 @@ type writeOperation struct {
 	preview, requirePreview                    bool
 }
 
-var writeKinds = []string{"workspaces", "services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
+var writeKinds = []string{groupKind, "workspaces", "services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
 
 type WritePolicy struct {
 	environments []string
@@ -62,7 +62,7 @@ func NewWritePolicy(environments, resources string) (WritePolicy, error) {
 }
 
 func (p WritePolicy) allows(slug, kind string) bool {
-	return slices.Contains(p.environments, slug) && (p.resources == nil && kind != "workspaces" && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
+	return slices.Contains(p.environments, slug) && (p.resources == nil && kind != groupKind && kind != "workspaces" && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
 }
 
 func (p WritePolicy) Capabilities(slug string) []string {
@@ -150,13 +150,16 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if len(parts) >= 3 {
 		op.parent, op.parentRef = parts[0], parts[1]
 		parts = parts[2:]
-		if !(op.parent == "upstreams" && parts[0] == "targets" || op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || (op.parent == "routes" || op.parent == "consumers") && parts[0] == "plugins") {
+		if !(op.parent == groupKind && groupChild(parts[0]) != "" || op.parent == "upstreams" && parts[0] == "targets" || op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || (op.parent == "routes" || op.parent == "consumers") && parts[0] == "plugins") {
 			return op, writeInvalid
 		}
 	}
 	op.kind = parts[0]
 	if op.kind == "targets" && op.parent != "upstreams" || !slices.Contains(writeKinds, op.kind) {
 		return op, writeInvalid
+	}
+	if op.parent == groupKind {
+		op.kind = groupChild(op.kind)
 	}
 	switch op.method {
 	case "PUT":
@@ -176,10 +179,14 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	default:
 		return op, writeInvalid
 	}
-	if !t.Allows(op.kind) || !p.allows(t.Slug, op.kind) {
+	if isGroup(op.kind) {
+		if !p.groupEnabled(t) || op.kind == groupMembers && op.method == "PATCH" {
+			return op, store.ErrForbidden
+		}
+	} else if !t.Allows(op.kind) || !p.allows(t.Slug, op.kind) {
 		return op, store.ErrForbidden
 	}
-	if op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind) {
+	if isGroup(op.kind) || op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind) {
 		op.requirePreview = true
 	} else if op.preview && !t.IsProduction {
 		return op, writeInvalid
@@ -355,7 +362,12 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 			}
 			op.generatedID = newCreateID(op.kind, previewID)
 		}
-		plan, e := op.resolve(ctx, client)
+		var plan writePlan
+		if isGroup(op.kind) {
+			plan, e = op.groupPlan(ctx, client, root.data)
+		} else {
+			plan, e = op.resolve(ctx, client)
+		}
 		if e != nil {
 			return e
 		}
@@ -373,7 +385,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
 			}
 		}
-		auth := store.Write{Scope: target.WriteScope(op.kind), TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind)}
+		auth := store.Write{Scope: target.WriteScope(op.kind), TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: isGroup(op.kind) || op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind)}
 		var proof *store.Proof
 		if op.requirePreview {
 			proof = plan.proof(key, previewID, auth, op, client.secret)
@@ -427,6 +439,12 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 		outcome = "unknown"
 	case result.status >= 400:
 		outcome = "failed"
+	case isGroup(op.kind):
+		if !op.verifyGroup(ctx, client, plan, result) {
+			outcome = "unknown"
+		} else if result.status != 204 {
+			result.data = groupProject(op.kind, result.data)
+		}
 	case op.healthAction != "":
 		if result.status != 204 {
 			outcome = "unknown"
@@ -437,7 +455,7 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 	default:
 		result.data = writeProject(op.kind, result.data)
 	}
-	if outcome == "succeeded" && client.enterprise && !op.verifyWorkspaceWrite(ctx, client, plan, result) {
+	if outcome == "succeeded" && client.enterprise && !isGroup(op.kind) && !op.verifyWorkspaceWrite(ctx, client, plan, result) {
 		outcome = "unknown"
 	}
 	if writeRecord(db, id, outcome) != nil && outcome != "unknown" {

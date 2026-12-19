@@ -138,8 +138,9 @@ const dialog = ref<HTMLDialogElement>()
 const typedId = ref('')
 const operations = { add: 'Add', remove: 'Remove', replace: 'Replace' }
 const title = !props.write ? 'Outcome unknown. Do not retry.'
-  : props.write.preview.secretImpact ? 'Review key or vault changes'
-    : props.write.preview.tlsImpact ? 'Review TLS changes' : 'Review production changes'
+  : props.write.path.startsWith('/consumer_groups') ? 'Review consumer group changes'
+    : props.write.preview.secretImpact ? 'Review key or vault changes'
+      : props.write.preview.tlsImpact ? 'Review TLS changes' : 'Review production changes'
 const deleting = props.write?.method === 'DELETE'
 const target = props.write?.preview.deleteTarget
 const validTarget = typeof target === 'string' && /^[!-~]+$/.test(target)

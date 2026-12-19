@@ -88,6 +88,9 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		plan.id = res.data["id"].(string)
 		plan.path += "/" + plan.id
 	}
+	if op.kind == "plugins" && (plan.before["consumer_group"] != nil || op.body["consumer_group"] != nil) {
+		return plan, writeInvalid
+	}
 	from, moving := op.body["king_from_scope"]
 	delete(op.body, "king_from_scope")
 	if op.kind == "consumers" {
@@ -254,6 +257,9 @@ func (p writePlan) proof(key []byte, id string, auth store.Write, op writeOperat
 }
 
 func (p writePlan) diff(op writeOperation) []writeObject {
+	if isGroup(op.kind) {
+		return p.groupDiff(op)
+	}
 	if op.healthAction != "" {
 		return []writeObject{{"op": "replace", "path": "/health", "before": p.scope["health"], "after": strings.ToUpper(op.healthAction)}}
 	}
