@@ -71,7 +71,7 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 	defer server.Close()
 	t.Setenv("KING_SECRET_TEST_WRITE", "test-only")
 	db := &writeTestDB{target: store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: server.URL, SecretRef: "KING_SECRET_TEST_WRITE"}}
-	policy, _ := NewWritePolicy("dev", "dev:consumers,dev:plugins")
+	policy, _ := NewWritePolicy("dev", "dev:consumers,dev:plugins,dev:consumer_groups")
 	send := func(method, path, body string, status int, want string) {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/environments/dev/admin"+path, strings.NewReader(body))
@@ -79,7 +79,7 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Set("X-Request-Id", "fixture")
 		if method == "GET" {
-			Read(w, r, db.target)
+			policy.Read(w, r, db.target)
 		} else {
 			policy.Write(w, r, nil, db.target, db, nil)
 		}
@@ -87,6 +87,8 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
 		}
 	}
+	send("GET", "/consumer_groups", "", 403, "FORBIDDEN")
+	send("POST", "/consumer_groups/g/plugins", `{"name":"rate-limiting-advanced"}`, 403, "FORBIDDEN")
 	send("POST", path, `{"key":"hidden"}`, 200, `"id":`)
 	if db.intent.RequestID != "fixture" || db.intent.Action != "key-auth.post" || !credentialID.MatchString(db.intent.ResourceID) || db.outcome != "succeeded" {
 		t.Fatal("unexpected credential audit record")

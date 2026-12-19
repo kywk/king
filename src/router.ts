@@ -7,6 +7,7 @@ import { registry } from './extensions/registry'
 import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin, pluginScope } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [
+  { name: 'consumer-groups', path: '/consumer-groups', component: () => import('@/extensions/consumer_groups.vue'), meta: { title: 'Consumer Groups' } },
   { name: 'secrets', path: '/secrets', component: () => import('@/extensions/KeyVaultManager.vue'), meta: { title: 'Keys & Vaults' } },
   { name: 'tls', path: '/tls', component: () => import('@/extensions/TLS.vue'), meta: { title: 'TLS' } },
   // overview page

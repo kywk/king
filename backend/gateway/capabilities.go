@@ -96,6 +96,10 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 			if !t.Allows(kind) || (!p.allows(t.Slug, kind) && !(kind == "plugins" && p.allows(t.Slug, "consumers"))) {
 				continue
 			}
+			if kind == groupKind {
+				out.groupCapabilities(ctx, c, root.data)
+				continue
+			}
 			if kind == "workspaces" {
 				out.Operations = append(out.Operations, operation{ID: "workspaces.create"}, operation{ID: "workspaces.delete"})
 				continue

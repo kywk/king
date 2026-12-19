@@ -88,7 +88,7 @@ func main() {
 				return
 			}
 			if r.Method == "GET" || strings.HasPrefix(path, "/schemas/") {
-				gateway.Read(w, r, t)
+				writes.Read(w, r, t)
 				return
 			}
 			writes.Write(w, r, hash, t, db, writes.PreviewKey(key, t.Slug, enabled))

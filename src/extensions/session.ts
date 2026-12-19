@@ -185,6 +185,7 @@ export async function logout() {
 }
 
 const routes = new Map<string, string[]>([
+  ['consumer-groups', ['consumer_groups.list']],
   ['secrets', ['keys.list', 'key-sets.list', 'vaults.list']],
   ['tls', workspaceId ? ['certificates.list', 'snis.list'] : ['certificates.list', 'ca_certificates.list', 'snis.list']],
   ['overview', []], ['not-found', []],
