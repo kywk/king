@@ -20,6 +20,11 @@ func readFields(obj readObject, keys string) readObject {
 }
 
 func readPluginLoaded(available any, name string) bool {
+	if name == "king-demo" {
+		entries, _ := available.(readObject)
+		metadata, _ := entries[name].(readObject)
+		return metadata["version"] == "1.0.0"
+	}
 	switch v := available.(type) {
 	case []any:
 		for _, entry := range v {

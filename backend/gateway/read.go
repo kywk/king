@@ -138,7 +138,8 @@ func (p WritePolicy) Read(w http.ResponseWriter, r *http.Request, target store.T
 		fail(403, "FORBIDDEN")
 		return
 	}
-	if !allowed {
+	demo := DemoEnabled(target.Environment)
+	if !allowed || !demo && (strings.HasPrefix(path, "/king-demo/") || op.plugin == "king-demo") {
 		fail(404, "NOT_FOUND")
 		return
 	}
@@ -159,6 +160,13 @@ func (p WritePolicy) Read(w http.ResponseWriter, r *http.Request, target store.T
 		if err != nil || !json.Valid(body) || body[0] != '{' {
 			fail(400, "INVALID_REQUEST")
 			return
+		}
+		if !demo && op.resource == "plugins" {
+			payload, ok := writeDecode(body)
+			if !ok || payload["name"] == "king-demo" {
+				fail(400, "INVALID_REQUEST")
+				return
+			}
 		}
 		if trafficKind(op.resource) && !validTrafficValidation(op.resource, body) {
 			fail(400, "INVALID_REQUEST")
@@ -257,6 +265,10 @@ func (p WritePolicy) Read(w http.ResponseWriter, r *http.Request, target store.T
 	}
 	if status == 204 {
 		w.WriteHeader(status)
+		return
+	}
+	if !demo && !op.excludeDemo(obj) {
+		fail(404, "NOT_FOUND")
 		return
 	}
 	result := op.project(obj, client.endpoint(op.path), prefix)

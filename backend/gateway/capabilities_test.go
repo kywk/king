@@ -36,7 +36,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 						w.WriteHeader(403)
 						return
 					}
-					available := writeObject{"cors": tc.loaded, "unknown": true, "ldap-auth": true}
+					available := writeObject{"cors": tc.loaded, "unknown": true, "ldap-auth": true, "king-demo": writeObject{"version": "1.0.0"}}
 					for name := range auth {
 						available[name] = tc.loaded
 						if tc.loaded && name != "key-auth" {
@@ -67,6 +67,9 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 			var result capabilityList
 			if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Scope.Environment != "dev" || result.Revision == "" {
 				t.Fatal(w.Body.String())
+			}
+			if slices.ContainsFunc(result.Plugins, func(row inventoryEntry) bool { return row.Name == "king-demo" }) {
+				t.Fatal("disabled demo in inventory")
 			}
 			ids := map[string]bool{}
 			for _, op := range result.Operations {

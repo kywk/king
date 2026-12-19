@@ -17,7 +17,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { AppLayout, type SidebarPrimaryItem } from '@kong-ui-public/app-layout'
 import SessionControls from './extensions/SessionControls.vue'
-import { registry } from './extensions/registry'
+import { registry } from './extensions/activeRegistry'
 import { canOpen, hasCapability } from './extensions/session'
 import NavbarLogo from '@/components/NavbarLogo.vue'
 

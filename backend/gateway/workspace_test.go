@@ -44,6 +44,8 @@ func TestWorkspaceIsolationAndGlobalAdministration(t *testing.T) {
 			fmt.Fprint(w, second)
 		case "GET /" + a + "/services/same", "GET /" + b + "/services/same", "PATCH /" + a + "/services/same":
 			fmt.Fprint(w, service)
+		case "GET /" + a + "/plugins":
+			fmt.Fprint(w, `{"data":[{"name":"king-demo"},{"name":"oauth2"}],"next":"/`+a+`/plugins?offset=aa"}`)
 		case "GET /" + a + "/services":
 			if r.URL.Query().Get("size") == "100" {
 				fmt.Fprint(w, `{"data":[]}`)
@@ -101,6 +103,10 @@ func TestWorkspaceIsolationAndGlobalAdministration(t *testing.T) {
 	send("", "GET", "/admin/ca_certificates", "", "", 403)
 	db.target.Grants = a + "," + b + ",workspaces,ca_certificates"
 	send(a, "GET", "/admin/ca_certificates", "", "", 403)
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "prod")
+	if page := send(a, "GET", "/admin/plugins", "", "", 200); strings.Contains(page, "king-demo") || !strings.Contains(page, "oauth2") || !strings.Contains(page, "/workspaces/"+a+"/admin/plugins?offset=aa") {
+		t.Fatal(page)
+	}
 	if page := send(a, "GET", "/admin/services", "", "", 200); !strings.Contains(page, "/workspaces/"+a+"/admin/services?offset=aa") {
 		t.Fatal(page)
 	}
@@ -140,7 +146,7 @@ func TestWorkspaceResourcePaths(t *testing.T) {
 				target.WorkspaceID = id
 				prefix = "/" + id
 			}
-			allowed := mode == "oss" && kind != "workspaces" || mode == "global" && global || mode == "workspace" && !global
+			allowed := mode == "oss" && kind != "workspaces" && kind != groupKind || mode == "global" && global || mode == "workspace" && !global
 			r := httptest.NewRequest("POST", target.Prefix()+"/previews", strings.NewReader(`{"method":"POST","path":"`+path+`","body":{"name":"test"}}`))
 			r.Header.Set("Content-Type", "application/json")
 			op, err := policy.writeParse(r, target)

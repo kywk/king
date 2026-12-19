@@ -3,7 +3,7 @@ import {
 } from 'vue-router'
 
 import { config } from 'config'
-import { registry } from './extensions/registry'
+import { registry } from './extensions/activeRegistry'
 import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin, pluginScope } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [

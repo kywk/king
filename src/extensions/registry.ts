@@ -72,8 +72,14 @@ export function createRegistry(resources: Resource[], plugins: PluginExtension[]
   }
 }
 
-export const registry = createRegistry([status, kingDemo], [demoPlugin, {
+const oauth2: PluginExtension = {
   pluginType: 'oauth2',
   docsLink: 'https://docs.konghq.com/hub/kong-inc/oauth2/',
   form: defineAsyncComponent(() => import('./plugins/OAuth2Form.vue')),
-}])
+}
+
+export function createManagerRegistry(hasCapability: (capability: string) => boolean) {
+  return hasCapability(kingDemo.capability)
+    ? createRegistry([status, kingDemo], [oauth2, demoPlugin])
+    : createRegistry([status], [oauth2])
+}

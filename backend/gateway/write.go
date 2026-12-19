@@ -35,7 +35,7 @@ type writeOperation struct {
 	generatedID, healthAction                  string
 	body                                       writeObject
 	submitted                                  json.RawMessage
-	preview, requirePreview                    bool
+	preview, requirePreview, demoAllowed       bool
 }
 
 var writeKinds = []string{groupKind, "workspaces", "services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
@@ -379,6 +379,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 			}
 			op.generatedID = newCreateID(op.kind, previewID)
 		}
+		op.demoAllowed = op.kind == "plugins" && DemoEnabled(target.Environment)
 		var plan writePlan
 		if isGroup(op.kind) {
 			plan, e = op.groupPlan(ctx, client, root.data)

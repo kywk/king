@@ -12,6 +12,14 @@ import (
 
 const readPrefix = "/api/environments/dev/admin"
 
+func TestDemoRequiresVerifiedVersion(t *testing.T) {
+	for _, metadata := range []any{true, readObject{"version": "2.0.0"}} {
+		if readPluginLoaded(readObject{"king-demo": metadata}, "king-demo") {
+			t.Fatal("accepted unverified demo version")
+		}
+	}
+}
+
 func TestReadProjectsRegisteredOperations(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer gateway-test" || r.Header.Get("Cookie") != "" || r.Header.Get("X-CSRF-Token") != "" {
@@ -19,7 +27,7 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/":
-			fmt.Fprint(w, `{"version":"3.9","configuration":{"role":"traditional","pg_password":"hidden"},"plugins":{"available_on_server":{"cors":true,"key-auth":true,"basic-auth":false,"king-demo":{"priority":0,"version":"1.0.0"}}}}`)
+			fmt.Fprint(w, `{"version":"3.9","configuration":{"role":"traditional","pg_password":"hidden"},"plugins":{"available_on_server":{"cors":true,"key-auth":true,"oauth2":{"version":"3.9.5"},"basic-auth":false,"king-demo":{"priority":0,"version":"1.0.0"}}}}`)
 		case "/schemas/plugins/cors":
 			fmt.Fprint(w, `{"fields":[{"config":{"fields":[{"credentials":{"type":"boolean","default":false}}]}}]}`)
 		case "/plugins/p1":
@@ -52,31 +60,37 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 	target := store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: server.URL, SecretRef: "KING_SECRET_TEST_READ"}
 	t.Setenv(target.SecretRef, "gateway-test")
 	for _, tc := range []struct {
-		method, path string
-		status       int
-		want         string
+		demoEnvs, method, path string
+		status                 int
+		want                   string
 	}{
-		{"GET", "", 200, `"edition":"community"`},
-		{"GET", "/plugins/enabled", 200, `{"enabled_plugins":["cors","key-auth","king-demo"]}`},
-		{"GET", "/schemas/plugins/cors", 200, `"default":false`},
-		{"GET", "/plugins/p1", 200, `"headers":["Authorization"],"private_network":false`},
-		{"GET", "/schemas/plugins/king-demo", 200, `"default":"hello"`},
-		{"GET", "/schemas/plugins/unloaded", 404, "NOT_FOUND"},
-		{"GET", "/services/orders/routes?size=25", 200, readPrefix + "/services/orders/routes?offset=a%2B%2F%3D"},
-		{"GET", "/routes/r/plugins", 200, `"labels":["blue"],"message":"hello"`},
-		{"GET", "/consumers", 200, "external"},
-		{"GET", "/consumers/c", 200, "tester"},
-		{"GET", "/services", 502, "UPSTREAM_ERROR"},
-		{"GET", "/services/redirect", 502, "UPSTREAM_ERROR"},
-		{"POST", "/schemas/services/validate", 400, `"code":2`},
-		{"POST", "/schemas/routes/validate", 400, "required field missing"},
-		{"POST", "/schemas/plugins/validate", 400, `"requestId":"req-1"`},
-		{"GET", "/services/a%2Fb", 400, "INVALID_REQUEST"},
-		{"GET", "/services?size=1&size=2", 400, "INVALID_REQUEST"},
-		{"GET", "/consumers/c/key-auth", 404, "NOT_FOUND"},
-		{"POST", "/services", 404, "NOT_FOUND"},
+		{"other", "GET", "/", 200, `"available_on_server":{"cors":true,"key-auth":true,"oauth2":true}`},
+		{"other", "GET", "/plugins/enabled", 200, `{"enabled_plugins":["cors","key-auth","oauth2"]}`},
+		{"other", "GET", "/schemas/plugins/king-demo", 404, "NOT_FOUND"},
+		{"other", "GET", "/king-demo/info", 404, "NOT_FOUND"},
+		{"other", "GET", "/routes/r/plugins", 200, `"data":[]`},
+		{"dev", "GET", "", 200, `"edition":"community"`},
+		{"dev", "GET", "/plugins/enabled", 200, `{"enabled_plugins":["cors","key-auth","king-demo","oauth2"]}`},
+		{"dev", "GET", "/schemas/plugins/cors", 200, `"default":false`},
+		{"dev", "GET", "/plugins/p1", 200, `"headers":["Authorization"],"private_network":false`},
+		{"dev", "GET", "/schemas/plugins/king-demo", 200, `"default":"hello"`},
+		{"dev", "GET", "/schemas/plugins/unloaded", 404, "NOT_FOUND"},
+		{"dev", "GET", "/services/orders/routes?size=25", 200, readPrefix + "/services/orders/routes?offset=a%2B%2F%3D"},
+		{"dev", "GET", "/routes/r/plugins", 200, `"labels":["blue"],"message":"hello"`},
+		{"dev", "GET", "/consumers", 200, "external"},
+		{"dev", "GET", "/consumers/c", 200, "tester"},
+		{"dev", "GET", "/services", 502, "UPSTREAM_ERROR"},
+		{"dev", "GET", "/services/redirect", 502, "UPSTREAM_ERROR"},
+		{"dev", "POST", "/schemas/services/validate", 400, `"code":2`},
+		{"dev", "POST", "/schemas/routes/validate", 400, "required field missing"},
+		{"dev", "POST", "/schemas/plugins/validate", 400, `"requestId":"req-1"`},
+		{"dev", "GET", "/services/a%2Fb", 400, "INVALID_REQUEST"},
+		{"dev", "GET", "/services?size=1&size=2", 400, "INVALID_REQUEST"},
+		{"dev", "GET", "/consumers/c/key-auth", 404, "NOT_FOUND"},
+		{"dev", "POST", "/services", 404, "NOT_FOUND"},
 	} {
-		t.Run(tc.method+tc.path, func(t *testing.T) {
+		t.Run(tc.demoEnvs+"/"+tc.method+tc.path, func(t *testing.T) {
+			t.Setenv("KING_DEMO_ENVIRONMENTS", tc.demoEnvs)
 			body := ""
 			if tc.method == "POST" {
 				body = "{}"

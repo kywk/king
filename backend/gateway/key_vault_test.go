@@ -61,6 +61,7 @@ func TestSecretMaterialIsValidatedAndNeverProjected(t *testing.T) {
 }
 
 func TestSecretImpactAndVaultProbe(t *testing.T) {
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "dev")
 	fixture := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic")})
 	member := writeObject{"id": "member", "kid": "demo", "pem": writeObject{"private_key": string(fixture)}}
 	linked := writeObject{"id": member["id"], "kid": member["kid"], "pem": member["pem"], "set": writeObject{"id": "team"}}
