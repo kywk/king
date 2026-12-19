@@ -27,6 +27,10 @@ func TestLoginReturnScope(t *testing.T) {
 	block, _ := aes.NewCipher(make([]byte, 32))
 	seal, _ := cipher.NewGCMWithRandomNonce(block)
 	for path, allowed := range map[string]bool{
+		"/dev/workspaces/" + id + "/routes/create?serviceId=" + id:  true,
+		"/dev/workspaces/default/services":                          false,
+		"/dev/workspaces/" + id + "/workspaces/" + id + "/services": false,
+
 		plugin + "?consumerId=" + id:                         false,
 		plugin:                                               true,
 		plugin + "?routeId=" + id:                            true,

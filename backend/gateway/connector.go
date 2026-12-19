@@ -12,6 +12,8 @@ import (
 )
 
 type connector struct {
+	workspace                    string
+	enterprise, globalCA         bool
 	base, origin, header, secret string
 }
 
@@ -38,7 +40,14 @@ func newConnector(t store.TargetAccess) (connector, error) {
 	} else {
 		u.Host = strings.TrimSuffix(u.Host, ":80")
 	}
-	return connector{u.String(), u.Scheme + "://" + u.Host, h, secret}, nil
+	c := connector{base: u.String(), origin: u.Scheme + "://" + u.Host, header: h, secret: secret, enterprise: t.Enterprise, globalCA: t.Granted("ca_certificates")}
+	if t.WorkspaceID != "" {
+		if !workspaceID.MatchString(t.WorkspaceID) || !t.Granted(t.WorkspaceID) {
+			return connector{}, writeInvalid
+		}
+		c.workspace = "/" + t.WorkspaceID
+	}
+	return c, nil
 }
 
 var (
@@ -47,7 +56,10 @@ var (
 )
 
 func (c connector) do(ctx context.Context, method, path string, body []byte, etag string) (*http.Response, *writeError) {
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
+	if c.workspace != "" && strings.HasPrefix(path, "/ca_certificates") {
+		return nil, &writeError{403, "FORBIDDEN"}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint(path)+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, writeUpstream
 	}

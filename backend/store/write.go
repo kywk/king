@@ -19,6 +19,7 @@ type Proof struct {
 }
 
 type Write struct {
+	Scope
 	TokenHash      []byte
 	Slug           string
 	Revision       int64
@@ -33,8 +34,13 @@ type authorization struct {
 func (w Write) authorize(ctx context.Context, tx pgx.Tx) (authorization, error) {
 	var a authorization
 	var rev int64
-	err := tx.QueryRow(ctx, `SELECT s.id,s.principal_id,e.id,e.is_production,e.revision`+accessFrom+
-		"AND e.slug=$2 FOR UPDATE OF s", w.TokenHash, w.Slug).Scan(&a.sessionID, &a.principalID, &a.environmentID, &a.production, &rev)
+	var target TargetAccess
+	err := tx.QueryRow(ctx, `SELECT s.id,s.principal_id,e.id,e.is_production,e.revision`+scopeColumns+accessFrom+
+		"AND e.slug=$2 FOR UPDATE OF s", w.TokenHash, w.Slug).Scan(&a.sessionID, &a.principalID, &a.environmentID, &a.production, &rev, &target.Enterprise, &target.Grants)
+	target.WorkspaceID = w.WorkspaceID
+	if err == nil && (!target.Allows(w.GlobalResource) || target.WriteScope(w.GlobalResource) != w.Scope) {
+		return a, ErrForbidden
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrForbidden
 	}
@@ -54,8 +60,8 @@ func (s *Store) SavePreview(ctx context.Context, w Write, p Proof) (time.Time, e
 		if !a.production && !w.RequirePreview {
 			return ErrConflict
 		}
-		return tx.QueryRow(ctx, `INSERT INTO preview(id_hash,session_id,environment_id,revision,key_version,request_mac,before_mac)
- VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING expires_at`, p.IDHash, a.sessionID, a.environmentID, w.Revision, p.KeyVersion, p.RequestMAC, p.BeforeMAC).Scan(&expiry)
+		return tx.QueryRow(ctx, `INSERT INTO preview(id_hash,session_id,environment_id,revision,key_version,request_mac,before_mac,workspace_id,global_resource)
+ VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')::uuid,NULLIF($9,'')) RETURNING expires_at`, p.IDHash, a.sessionID, a.environmentID, w.Revision, p.KeyVersion, p.RequestMAC, p.BeforeMAC, w.WorkspaceID, w.GlobalResource).Scan(&expiry)
 	})
 	return expiry, err
 }
@@ -75,8 +81,9 @@ func (s *Store) BeginWrite(ctx context.Context, w Write, p *Proof, i Intent) err
 		if p != nil {
 			tag, err := tx.Exec(ctx, `UPDATE preview SET used_at=clock_timestamp()
  WHERE id_hash=$1 AND session_id=$2 AND environment_id=$3 AND revision=$4
+ AND workspace_id IS NOT DISTINCT FROM NULLIF($8,'')::uuid AND global_resource IS NOT DISTINCT FROM NULLIF($9,'')
  AND key_version=$5 AND request_mac=$6 AND before_mac=$7 AND used_at IS NULL AND expires_at>clock_timestamp()`,
-				p.IDHash, a.sessionID, a.environmentID, w.Revision, p.KeyVersion, p.RequestMAC, p.BeforeMAC)
+				p.IDHash, a.sessionID, a.environmentID, w.Revision, p.KeyVersion, p.RequestMAC, p.BeforeMAC, w.WorkspaceID, w.GlobalResource)
 			if err != nil {
 				return err
 			}
@@ -84,8 +91,8 @@ func (s *Store) BeginWrite(ctx context.Context, w Write, p *Proof, i Intent) err
 				return ErrConflict
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO audit_event(request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome)
- VALUES($1,$2,$3,$4,$5,$6,'intent','pending')`, i.RequestID, a.principalID, a.environmentID, w.Revision, i.Action, i.ResourceID)
+		_, err = tx.Exec(ctx, `INSERT INTO audit_event(request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome,workspace_id,global_resource)
+ VALUES($1,$2,$3,$4,$5,$6,'intent','pending',NULLIF($7,'')::uuid,NULLIF($8,''))`, i.RequestID, a.principalID, a.environmentID, w.Revision, i.Action, i.ResourceID, w.WorkspaceID, w.GlobalResource)
 		return err
 	})
 }
@@ -104,8 +111,8 @@ func (s *Store) appendOutcome(ctx context.Context, id, phase, outcome string) er
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(17002,hashtext($1))", id); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO audit_event(request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome)
- SELECT request_id,principal_id,environment_id,revision,action,resource_id,$2,$3
+		tag, err := tx.Exec(ctx, `INSERT INTO audit_event(request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome,workspace_id,global_resource)
+ SELECT request_id,principal_id,environment_id,revision,action,resource_id,$2,$3,workspace_id,global_resource
  FROM audit_event WHERE request_id=$1 AND phase='intent'
  AND NOT EXISTS(SELECT FROM audit_event WHERE request_id=$1 AND phase<>'intent'
  AND ($2='result' OR outcome<>'unknown'))`, id, phase, outcome)
@@ -117,6 +124,7 @@ func (s *Store) appendOutcome(ctx context.Context, id, phase, outcome string) er
 }
 
 type Event struct {
+	Scope
 	EventID                              int64
 	RequestID                            string
 	PrincipalID, EnvironmentID, Revision int64
@@ -124,7 +132,7 @@ type Event struct {
 	OccurredAt                           time.Time
 }
 
-const events = `SELECT event_id,request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome,occurred_at FROM audit_event `
+const events = `SELECT coalesce(workspace_id::text,''),coalesce(global_resource,''),event_id,request_id,principal_id,environment_id,revision,action,resource_id,phase,outcome,occurred_at FROM audit_event `
 
 func (s *Store) queryEvents(ctx context.Context, filter string, args ...any) ([]Event, error) {
 	rows, err := s.db.Query(ctx, events+filter+" ORDER BY occurred_at,event_id", args...)

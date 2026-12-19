@@ -49,6 +49,9 @@ func main() {
 	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
 	handler, err := auth.New(ctx, db, auth.Config{
 		Capabilities: func(env store.Environment) []string {
+			if env.Enterprise {
+				return nil
+			}
 			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read", "certificates.read", "ca_certificates.read", "snis.read", "keys.read", "key-sets.read", "vaults.read"}
 			caps = append(caps, writes.Capabilities(env.Slug)...)
 			if slices.Contains(demo, env.Slug) {
@@ -58,7 +61,13 @@ func main() {
 		},
 		Gateway: func(w http.ResponseWriter, r *http.Request, hash []byte, t store.TargetAccess) {
 			enabled := slices.Contains(demo, t.Slug)
-			prefix := "/api/environments/" + t.Slug
+			prefix := t.Prefix()
+			if t.Enterprise {
+				enabled = false
+				if !gateway.WorkspaceRequest(w, r, t) {
+					return
+				}
+			}
 			if r.URL.Path == prefix+"/capabilities" {
 				writes.CapabilitiesHTTP(w, r, t, enabled)
 				return

@@ -109,6 +109,7 @@ func writeEnum(values ...string) func(any) bool {
 type writeSchema map[string]func(any) bool
 
 var writeFields = map[string]writeSchema{
+	"workspaces":      {"name": writeIdentifier},
 	"keys":            keyFields,
 	"key-sets":        setFields,
 	"vaults":          vaultFields,

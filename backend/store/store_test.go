@@ -212,6 +212,7 @@ func TestManagementLifecycle(t *testing.T) {
 	if err = peer.BeginWrite(ctx, w, &unused, intent); !errors.Is(err, ErrConflict) {
 		t.Fatal("preview survived rotation", err)
 	}
+	testWorkspaceAudit(t, s, a)
 	must(s.Logout(ctx, a))
 	if _, err = s.Session(ctx, a); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)

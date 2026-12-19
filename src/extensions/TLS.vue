@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KButton, KCard } from '@kong/kongponents'
 import { isCancel, isAxiosError } from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { apiService } from '@/services/apiService'
@@ -17,7 +18,9 @@ interface Page {
   data: Row[], offset?: string, next?: string
 }
 
-const kind = ref<Kind>('certificates')
+const props = defineProps<{ globalCa?: boolean }>()
+const visible = computed(() => (Object.keys(labels) as Kind[]).filter(key => hasCapability(key + '.list')))
+const kind = ref<Kind>(props.globalCa ? 'ca_certificates' : 'certificates')
 const rows = ref<Record<Kind, Row[]>>({ certificates: [], ca_certificates: [], snis: [] })
 const editing = ref<Row | null>()
 const name = ref('')
@@ -31,6 +34,7 @@ const busy = computed(() => loading.value || saving.value)
 const can = (action: string) => hasCapability(kind.value + '.' + action)
 
 async function list(resource: Kind) {
+  if (!visible.value.includes(resource)) return []
   const items: Row[] = []
   const seen = new Set<string>()
   let offset: string | undefined
@@ -118,17 +122,20 @@ async function change(remove?: Row) {
 </script>
 
 <template>
-  <PageHeader title="TLS" />
+  <PageHeader
+    v-if="!globalCa"
+    title="TLS"
+  />
   <section class="tls">
     <nav aria-label="TLS resources">
       <KButton
-        v-for="(label, resource) in labels"
+        v-for="resource in visible"
         :key="resource"
         :appearance="resource === kind ? 'primary' : 'secondary'"
         :disabled="busy"
         @click="kind = resource; edit()"
       >
-        {{ label }}
+        {{ labels[resource] }}
       </KButton>
     </nav>
     <p

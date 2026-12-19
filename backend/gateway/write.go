@@ -38,7 +38,7 @@ type writeOperation struct {
 	preview, requirePreview                    bool
 }
 
-var writeKinds = []string{"services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
+var writeKinds = []string{"workspaces", "services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
 
 type WritePolicy struct {
 	environments []string
@@ -62,7 +62,7 @@ func NewWritePolicy(environments, resources string) (WritePolicy, error) {
 }
 
 func (p WritePolicy) allows(slug, kind string) bool {
-	return slices.Contains(p.environments, slug) && (p.resources == nil && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
+	return slices.Contains(p.environments, slug) && (p.resources == nil && kind != "workspaces" && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
 }
 
 func (p WritePolicy) Capabilities(slug string) []string {
@@ -89,7 +89,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 			return op, writeInvalid
 		}
 	}
-	prefix := "/api/environments/" + t.Slug
+	prefix := t.Prefix()
 	op.preview = u.Path == prefix+"/previews"
 	op.method = r.Method
 	if op.preview {
@@ -176,10 +176,10 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	default:
 		return op, writeInvalid
 	}
-	if !p.allows(t.Slug, op.kind) {
+	if !t.Allows(op.kind) || !p.allows(t.Slug, op.kind) {
 		return op, store.ErrForbidden
 	}
-	if tlsKind(op.kind) || secretKind(op.kind) {
+	if op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind) {
 		op.requirePreview = true
 	} else if op.preview && !t.IsProduction {
 		return op, writeInvalid
@@ -333,6 +333,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if e != nil {
 			return e
 		}
+		current.WorkspaceID = target.WorkspaceID
 		if current != target {
 			return writeConflict
 		}
@@ -341,7 +342,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if e != nil {
 			return e
 		}
-		if root.status != http.StatusOK || !supportedGateway(root.data) {
+		if root.status != http.StatusOK || !client.supports(root.data) {
 			return &writeError{http.StatusForbidden, "UNSUPPORTED_GATEWAY"}
 		}
 		previewID := r.Header.Get("X-King-Preview")
@@ -372,7 +373,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
 			}
 		}
-		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: tlsKind(op.kind) || secretKind(op.kind)}
+		auth := store.Write{Scope: target.WriteScope(op.kind), TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: op.kind == "workspaces" || tlsKind(op.kind) || secretKind(op.kind)}
 		var proof *store.Proof
 		if op.requirePreview {
 			proof = plan.proof(key, previewID, auth, op, client.secret)
@@ -435,6 +436,9 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 		outcome = "unknown"
 	default:
 		result.data = writeProject(op.kind, result.data)
+	}
+	if outcome == "succeeded" && client.enterprise && !op.verifyWorkspaceWrite(ctx, client, plan, result) {
+		outcome = "unknown"
 	}
 	if writeRecord(db, id, outcome) != nil && outcome != "unknown" {
 		outcome = "unknown"

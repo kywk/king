@@ -108,11 +108,13 @@ func (s *Store) SetPageSize(ctx context.Context, tokenHash []byte, size int) err
 }
 
 type Environment struct {
+	Enterprise   bool   `json:"enterpriseWorkspaces,omitempty"`
 	Slug         string `json:"slug"`
 	DisplayName  string `json:"displayName"`
 	IsProduction bool   `json:"isProduction"`
 }
 type TargetAccess struct {
+	Grants, WorkspaceID string `json:"-"`
 	Environment
 	ID, Revision       int64 `json:"-"`
 	Connection         `json:"-"`
@@ -120,7 +122,7 @@ type TargetAccess struct {
 }
 
 func (s *Store) Environments(ctx context.Context, tokenHash []byte) ([]Environment, error) {
-	rows, err := s.db.Query(ctx, "SELECT e.slug,e.display_name,e.is_production"+accessFrom+"ORDER BY e.slug", tokenHash)
+	rows, err := s.db.Query(ctx, "SELECT e.enterprise_workspaces,e.slug,e.display_name,e.is_production"+accessFrom+"ORDER BY e.slug", tokenHash)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +131,7 @@ func (s *Store) Environments(ctx context.Context, tokenHash []byte) ([]Environme
 
 func (s *Store) Target(ctx context.Context, tokenHash []byte, slug string) (TargetAccess, error) {
 	var t TargetAccess
-	err := s.db.QueryRow(ctx, "SELECT e.slug,e.display_name,e.is_production,e.id,e.revision,e.base_url,e.secret_ref,e.auth_type,e.header_name,e.connection_version"+accessFrom+"AND e.slug=$2", tokenHash, slug).Scan(&t.Slug, &t.DisplayName, &t.IsProduction, &t.ID, &t.Revision, &t.BaseURL, &t.SecretRef, &t.AuthType, &t.HeaderName, &t.ConnectionVersion)
+	err := s.db.QueryRow(ctx, "SELECT e.slug,e.display_name,e.is_production,e.id,e.revision,e.base_url,e.secret_ref,e.auth_type,e.header_name,e.connection_version"+scopeColumns+accessFrom+"AND e.slug=$2", tokenHash, slug).Scan(&t.Slug, &t.DisplayName, &t.IsProduction, &t.ID, &t.Revision, &t.BaseURL, &t.SecretRef, &t.AuthType, &t.HeaderName, &t.ConnectionVersion, &t.Enterprise, &t.Grants)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TargetAccess{}, ErrForbidden
 	}
