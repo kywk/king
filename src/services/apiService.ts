@@ -3,6 +3,7 @@ import axios, {
   type CreateAxiosDefaults,
   type AxiosRequestConfig,
 } from 'axios'
+import { omitRateLimitingDefaults } from '@/extensions/plugins/rate-limiting'
 import { confirmWrite, reportUnknown, type Preview } from '@/extensions/confirmation'
 import { dirty, environment, environmentLabel, hasCapability, saving, session } from '@/extensions/session'
 import { config } from 'config'
@@ -33,6 +34,13 @@ export function createAdminClient(options: CreateAxiosDefaults = {}) {
       return dispatch(request)
     }
     request.headers.set('X-CSRF-Token', user.csrfToken)
+    if (resource === 'plugins' && (method === 'POST' || method === 'PATCH')) {
+      const plugin = JSON.parse(request.data)
+      if (plugin?.name === 'rate-limiting') {
+        omitRateLimitingDefaults(plugin.config)
+        request.data = JSON.stringify(plugin)
+      }
+    }
     // The official URL tab sends a shorthand plus the previous port field.
     // Validate, preview and commit the same explicit Gateway entity.
     if (method === 'POST' && ['/services', '/schemas/services/validate'].includes(path)) {

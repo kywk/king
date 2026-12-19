@@ -154,7 +154,8 @@ func (op writeOperation) resolve(ctx context.Context, c writeClient) (writePlan,
 		// Kong can replace config as a unit. Only restore validated, known values.
 		name := writePluginName(op.body, plan.before)
 		for k, v := range old {
-			if _, provided := cfg[k]; provided || v == nil {
+			_, provided := cfg[k]
+			if v == nil || (provided && name != "rate-limiting") {
 				continue
 			}
 			check := writeConfigs[name][k]
@@ -164,7 +165,9 @@ func (op writeOperation) resolve(ctx context.Context, c writeClient) (writePlan,
 			if check == nil || !check(v) {
 				return plan, writeInvalid
 			}
-			cfg[k] = v
+			if !provided {
+				cfg[k] = v
+			}
 		}
 	}
 	return plan, nil

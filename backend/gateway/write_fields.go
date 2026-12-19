@@ -234,14 +234,33 @@ func writeProject(kind string, obj writeObject) writeObject {
 // Kong supplies these defaults even for local and cluster counters. Never
 // forward Redis connection details or silently discard a custom connection.
 func writeRedisDefault(k string, v any) bool {
+	if k == "redis" {
+		fields, ok := v.(writeObject)
+		if !ok {
+			return false
+		}
+		for key, value := range fields {
+			if !redisFieldDefault(key, value) {
+				return false
+			}
+		}
+		return true
+	}
+	field, ok := strings.CutPrefix(k, "redis_")
+	return ok && redisFieldDefault(field, v)
+}
+
+func redisFieldDefault(k string, v any) bool {
 	switch k {
-	case "redis_port":
+	case "host", "username", "password", "server_name":
+		return v == nil
+	case "port":
 		return v == json.Number("6379")
-	case "redis_timeout":
+	case "timeout":
 		return v == json.Number("2000")
-	case "redis_database":
+	case "database":
 		return v == json.Number("0")
-	case "redis_ssl", "redis_ssl_verify":
+	case "ssl", "ssl_verify":
 		return v == false
 	}
 	return false
