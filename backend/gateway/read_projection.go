@@ -103,7 +103,7 @@ var readConfigKeys = map[string]string{
 	"king-demo":     "message labels",
 	"basic-auth":    "hide_credentials anonymous realm",
 	"key-auth":      "key_names hide_credentials anonymous key_in_header key_in_query key_in_body run_on_preflight",
-	"rate-limiting": "second minute hour day month year policy limit_by fault_tolerant hide_client_headers sync_rate",
+	"rate-limiting": "second minute hour day month year policy limit_by fault_tolerant hide_client_headers sync_rate header_name path error_code error_message",
 	"cors":          "origins methods headers exposed_headers credentials private_network max_age preflight_continue",
 }
 
