@@ -109,6 +109,7 @@ func writeEnum(values ...string) func(any) bool {
 type writeSchema map[string]func(any) bool
 
 var writeFields = map[string]writeSchema{
+	"upstreams": upstreamFields, "targets": targetFields,
 	"services": {
 		"name": writeNullable(writeIdentifier), "enabled": writeBool, "tags": writeNullable(writeStrings),
 		"host": func(v any) bool { return writeString(v) && v != "" && !strings.ContainsAny(v.(string), "@/?# ") },
@@ -202,6 +203,9 @@ func (op writeOperation) validate(before writeObject) bool {
 	}
 	if op.kind == "plugins" && op.body["name"] != nil && op.body["name"] != name {
 		return false
+	}
+	if op.kind == "targets" {
+		return op.method != "POST" || op.body["target"] != nil
 	}
 	if op.kind == "services" {
 		return op.method != "POST" || op.body["host"] != nil

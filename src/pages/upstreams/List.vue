@@ -10,6 +10,7 @@
     </template>
   </PageHeader>
   <UpstreamsList
+    :cache-identifier="tableKey('upstreams')"
     :config="upstreamListConfig"
     :can-create="canCreate"
     :can-delete="canDelete"
@@ -25,7 +26,8 @@
 import { computed, reactive } from 'vue'
 import { UpstreamsList, type EntityRow } from '@kong-ui-public/entities-upstreams-targets'
 import type { FilterSchema } from '@kong-ui-public/entities-shared'
-import { useListGeneralConfig } from '@/composables/useListGeneralConfig'
+import { hasCapability } from '@/extensions/session'
+import { tableKey, useListGeneralConfig } from '@/composables/useListGeneralConfig'
 import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
@@ -72,13 +74,13 @@ const upstreamListConfig = reactive({
   filterSchema,
 })
 
-const canCreate = async () => true
+const canCreate = async () => hasCapability('upstreams.create')
 
-const canDelete = async () => true
+const canDelete = async () => hasCapability('upstreams.delete')
 
-const canEdit = async () => true
+const canEdit = async (row: EntityRow) => hasCapability('upstreams.update') && !row.king_read_only
 
-const canRetrieve = async () => true
+const canRetrieve = async () => hasCapability('upstreams.get')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()
 

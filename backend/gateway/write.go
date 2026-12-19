@@ -32,13 +32,13 @@ var (
 
 type writeOperation struct {
 	method, path, kind, ref, parent, parentRef string
-	serviceID                                  string
+	serviceID, healthAction                    string
 	body                                       writeObject
 	submitted                                  json.RawMessage
 	preview, production                        bool
 }
 
-var writeKinds = []string{"services", "routes", "plugins"}
+var writeKinds = []string{"services", "routes", "plugins", "upstreams", "targets"}
 
 type WritePolicy struct {
 	environments []string
@@ -107,7 +107,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if err != nil || len(raw) > 1<<20 {
 		return op, writeInvalid
 	}
-	if op.method == "DELETE" {
+	if op.method == "DELETE" || op.method == "PUT" {
 		if len(raw) != 0 {
 			return op, writeInvalid
 		}
@@ -124,13 +124,17 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 			op.method, _ = obj["method"].(string)
 			op.path, _ = obj["path"].(string)
 			op.body, _ = obj["body"].(writeObject)
-			if (op.method == "DELETE" && len(obj) != 2) || (op.method != "DELETE" && len(obj) != 3) {
+			expected := 3
+			if op.method == "DELETE" || op.method == "PUT" {
+				expected = 2
+			}
+			if len(obj) != expected {
 				return op, writeInvalid
 			}
 		} else {
 			op.body = obj
 		}
-		if op.method != "DELETE" && len(op.body) == 0 {
+		if op.method != "PUT" && op.method != "DELETE" && len(op.body) == 0 {
 			return op, writeInvalid
 		}
 	}
@@ -146,15 +150,20 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if len(parts) >= 3 {
 		op.parent, op.parentRef = parts[0], parts[1]
 		parts = parts[2:]
-		if !(op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || op.parent == "routes" && parts[0] == "plugins") {
+		if !(op.parent == "upstreams" && parts[0] == "targets" || op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || op.parent == "routes" && parts[0] == "plugins") {
 			return op, writeInvalid
 		}
 	}
 	op.kind = parts[0]
-	if !slices.Contains(writeKinds, op.kind) {
+	if op.kind == "targets" && op.parent != "upstreams" || !slices.Contains(writeKinds, op.kind) {
 		return op, writeInvalid
 	}
 	switch op.method {
+	case "PUT":
+		if op.kind != "targets" || len(parts) != 3 || !writeEnum("healthy", "unhealthy")(parts[2]) {
+			return op, writeInvalid
+		}
+		op.ref, op.healthAction = parts[1], parts[2]
 	case "POST":
 		if len(parts) != 1 {
 			return op, writeInvalid
@@ -383,6 +392,9 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 
 func (op writeOperation) submit(ctx context.Context, id string, db writeStore, client connector, plan writePlan, auth store.Write, proof *store.Proof) (writeResponse, error) {
 	intent := store.Intent{RequestID: id, Action: op.kind + "." + strings.ToLower(op.method), ResourceID: plan.id}
+	if op.healthAction != "" {
+		intent.Action = "targets." + op.healthAction
+	}
 	if e := db.BeginWrite(ctx, auth, proof, intent); e != nil {
 		return writeResponse{}, e
 	}
@@ -395,6 +407,10 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 		outcome = "unknown"
 	case result.status >= 400:
 		outcome = "failed"
+	case op.healthAction != "":
+		if result.status != 204 {
+			outcome = "unknown"
+		}
 	case result.status == 204 && op.method != "DELETE",
 		result.status != 204 && (!writeIdentifier(result.data["id"]) || (op.ref != "" || op.serviceID != "") && result.data["id"] != plan.id), result.status == 202:
 		outcome = "unknown"

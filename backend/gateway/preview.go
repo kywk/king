@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"king/backend/store"
 )
@@ -68,6 +69,9 @@ func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path str
 }
 
 func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, error) {
+	if trafficKind(op.kind) {
+		return op.trafficPlan(ctx, c)
+	}
 	plan := writePlan{path: "/" + op.kind, scope: writeObject{}}
 	if op.ref != "" {
 		res, err := c.lookup(ctx, op.kind, op.ref, false)
@@ -224,6 +228,9 @@ func (p writePlan) proof(key []byte, id string, auth store.Write, op writeOperat
 }
 
 func (p writePlan) diff(op writeOperation) []writeObject {
+	if op.healthAction != "" {
+		return []writeObject{{"op": "replace", "path": "/health", "before": p.scope["health"], "after": strings.ToUpper(op.healthAction)}}
+	}
 	changes := []writeObject{}
 	var walk func(string, writeObject, writeObject)
 	walk = func(prefix string, before, after writeObject) {

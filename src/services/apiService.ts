@@ -67,11 +67,11 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
       }
       request.data = JSON.stringify(fields)
     }
-    if (method === 'POST' && /^\/schemas\/(services|routes|plugins)\/validate$/.test(path)) {
+    if (method === 'POST' && /^\/schemas\/(services|routes|plugins|upstreams|targets)\/validate$/.test(path)) {
       if (!mayWrite(resource.slice(0, -1))) throw new Error('Validation unavailable')
       return dispatch(request)
     }
-    const action = method === 'POST' ? 'create' : method === 'PATCH' ? 'update' : method === 'DELETE' ? 'delete' : ''
+    const action = method === 'POST' ? 'create' : method === 'PATCH' ? 'update' : method === 'DELETE' ? 'delete' : method === 'PUT' && resource === 'targets' ? parts[5] : ''
     if (saving.value || !action || url.search || !method) {
       throw new Error('Write unavailable')
     }
@@ -94,7 +94,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
         }
       }
       if (target.isProduction) {
-        const body = method === 'DELETE' ? undefined : JSON.parse(request.data)
+        const body = method === 'DELETE' || method === 'PUT' ? undefined : JSON.parse(request.data)
         const { data } = await axios.post<Preview>('/api/environments/' + target.slug + '/previews',
           { method, path, body },
           { headers: { 'X-CSRF-Token': user.csrfToken }, timeout: 15000 },

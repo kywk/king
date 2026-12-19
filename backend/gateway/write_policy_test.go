@@ -15,7 +15,7 @@ func TestWritePolicyCapabilities(t *testing.T) {
 		resources, slug string
 		want            []string
 	}{
-		{"", "dev", []string{"services.write", "routes.write", "plugins.write"}},
+		{"", "dev", []string{"services.write", "routes.write", "plugins.write", "upstreams.write", "targets.write"}},
 		{"dev:services,prod:plugins,dev:routes", "dev", []string{"services.write", "routes.write"}},
 		{"prod:plugins", "dev", nil},
 		{"uat:plugins", "uat", nil},
