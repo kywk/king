@@ -12,6 +12,7 @@
       </SupportText>
     </template>
   </PageHeader>
+  <PluginInventory v-if="!entityType" />
   <PluginList
     :key="revision"
     :cache-identifier="cacheIdentifier"
@@ -31,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import PluginInventory from '@/extensions/plugins/PluginInventory.vue'
 import { computed, provide, reactive, ref } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { PluginList, type EntityRow, type ViewRouteType, type EntityType as ScopedEntityType } from '@kong-ui-public/entities-plugins'

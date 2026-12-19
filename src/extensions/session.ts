@@ -25,6 +25,7 @@ interface Operation {
 }
 
 interface Manifest {
+  plugins?: Array<{ name: string, version?: string, loaded: boolean, fields?: string, extra?: boolean }>
   revision: string
   scope: { environment: string, workspaceId: null }
   operations: Operation[]
@@ -32,6 +33,10 @@ interface Manifest {
 }
 
 const manifest = shallowRef<Manifest>()
+export const pluginInventory = computed(() => manifest.value?.plugins?.map(plugin => ({
+  ...plugin,
+  actions: manifest.value?.operations.filter(op => op.plugin === plugin.name) ?? [],
+})))
 export const rootUnavailable = computed(() => manifest.value?.limitations.includes('ROOT_UNAVAILABLE'))
 export const hasCapability = (id: string) => !!manifest.value?.operations.some(op => op.id === id)
 export const canRead = (entity: string) => hasCapability(entity + 's.get')

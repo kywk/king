@@ -115,6 +115,9 @@ func (op writeOperation) checkConsumer(ctx context.Context, c connector, plan wr
 }
 
 func consumerPlugin(name string, schema writeObject) bool {
+	if releasedConsumer(name) {
+		return releasedSchema(name, schema)
+	}
 	if name != "rate-limiting" {
 		return false
 	}
@@ -148,7 +151,8 @@ func (op writeOperation) validConsumerScope(before writeObject, moving bool) boo
 	if op.kind != "plugins" || op.parent != "consumers" && before["consumer"] == nil && op.body["consumer"] == nil {
 		return true
 	}
-	return !moving && writePluginName(op.body, before) == "rate-limiting" && op.parent != "services" && op.parent != "routes" &&
+	name := writePluginName(op.body, before)
+	return !moving && (releasedConsumer(name) || name == "rate-limiting") && op.parent != "services" && op.parent != "routes" &&
 		before["route"] == nil && before["service"] == nil && op.body["route"] == nil && op.body["service"] == nil
 }
 

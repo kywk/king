@@ -46,28 +46,6 @@ func writeRef(obj writeObject, k string) string {
 	return id
 }
 
-// Only accept an absence proof from a complete collection at the requested scope.
-func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path string, name string) error {
-	res, err := c.call(ctx, "GET", path, nil, "")
-	if err != nil {
-		return err
-	}
-	rows, ok := res.data["data"].([]any)
-	if res.status != 200 || !ok || res.data["next"] != nil || res.data["offset"] != nil {
-		return writeUpstream
-	}
-	for _, row := range rows {
-		p, ok := row.(writeObject)
-		if !ok || !writeIdentifier(p["name"]) {
-			return writeUpstream
-		}
-		if p["name"] == name && writeRef(p, "consumer") == writeRef(op.body, "consumer") && writeRef(p, "route") == writeRef(op.body, "route") && writeRef(p, "service") == writeRef(op.body, "service") {
-			return writeConflict
-		}
-	}
-	return nil
-}
-
 func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, error) {
 	if trafficKind(op.kind) {
 		return op.trafficPlan(ctx, c)

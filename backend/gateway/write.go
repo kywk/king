@@ -368,7 +368,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		}
 		if op.kind == "plugins" {
 			plugins, _ := root.data["plugins"].(writeObject)
-			if !readPluginLoaded(plugins["available_on_server"], writePluginName(op.body, plan.before)) {
+			if !releasedVersion(plugins["available_on_server"], writePluginName(op.body, plan.before)) {
 				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
 			}
 		}
