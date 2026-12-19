@@ -69,6 +69,9 @@ func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path str
 }
 
 func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, error) {
+	if spec, ok := credentials[op.kind]; ok {
+		return op.resolveCredential(ctx, c, spec)
+	}
 	plan := writePlan{path: "/" + op.kind, scope: writeObject{}}
 	if op.ref != "" {
 		res, err := c.lookup(ctx, op.kind, op.ref, false)
@@ -290,7 +293,7 @@ func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
 	if prefix == "/config" {
 		check = writeConfigs[writePluginName(op.body, p.before)][k]
 	}
-	if k == "token" || (k == "headers" && prefix != "/config") || check == nil || !check(v) {
+	if privateField(k) || (k == "headers" && prefix != "/config") || check == nil || !check(v) {
 		return "[REDACTED]"
 	}
 	return v

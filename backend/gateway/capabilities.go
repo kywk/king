@@ -62,6 +62,7 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	for _, kind := range []string{"services", "routes", "plugins", "consumers"} {
 		out.Operations = append(out.Operations, operation{ID: kind + ".list"}, operation{ID: kind + ".get"})
 	}
+	out.addCredentialReads(root.data)
 	out.Operations = append(out.Operations, operation{ID: "status.read"})
 	if demo {
 		out.Operations = append(out.Operations, operation{ID: "king-demo.read"})
@@ -74,7 +75,7 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 		out.Limitations = append(out.Limitations, "UNSUPPORTED_GATEWAY")
 	default:
 		for _, kind := range writeKinds {
-			if !p.allows(t.Slug, kind) {
+			if !p.allows(t.Slug, kind) && !(kind == "plugins" && p.allows(t.Slug, "consumers")) {
 				continue
 			}
 			add := func(name string, scopes ...string) {
@@ -87,11 +88,20 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 				continue
 			}
 			for _, name := range manageablePlugins(root.data) {
+				if !p.allows(t.Slug, "plugins") && credentialKind(name) == "" {
+					continue
+				}
 				schema := pluginSchema(ctx, c, name)
 				if schema == nil {
 					if len(out.Limitations) == 0 {
 						out.Limitations = append(out.Limitations, "SCHEMA_UNAVAILABLE")
 					}
+					continue
+				}
+				if p.allows(t.Slug, "consumers") {
+					out.addCredentialWrites(name)
+				}
+				if !p.allows(t.Slug, "plugins") {
 					continue
 				}
 				scopes := []string{"global", "route", "service"}

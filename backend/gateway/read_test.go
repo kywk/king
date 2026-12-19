@@ -57,7 +57,7 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		want         string
 	}{
 		{"GET", "", 200, `"edition":"community"`},
-		{"GET", "/plugins/enabled", 200, `{"enabled_plugins":["cors","king-demo"]}`},
+		{"GET", "/plugins/enabled", 200, `{"enabled_plugins":["cors","key-auth","king-demo"]}`},
 		{"GET", "/schemas/plugins/cors", 200, `"default":false`},
 		{"GET", "/plugins/p1", 200, `"headers":["Authorization"],"private_network":false`},
 		{"GET", "/schemas/plugins/king-demo", 200, `"default":"hello"`},

@@ -51,6 +51,11 @@ func matchRead(method, path string) (readOperation, bool) {
 	}
 	op.resource = parts[0]
 	if len(parts) == 3 || len(parts) == 4 {
+		if credentialPath(parts) {
+			op.resource = parts[2]
+			op.list = len(parts) == 3
+			return op, true
+		}
 		parent := parts[0]
 		op.resource = parts[2]
 		if !(parent == "services" && op.resource == "routes" ||
@@ -197,6 +202,9 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 				code = "NOT_FOUND"
 			}
 			details := readErrorDetails(obj)
+			if credentials[op.resource].plugin != "" {
+				details = nil
+			}
 			if !readSafe(details, client.secret, client.origin) {
 				details = nil
 			}
