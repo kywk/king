@@ -150,7 +150,7 @@ func readEntity(resource string, obj readObject) readObject {
 	return out
 }
 
-func (op readOperation) project(obj readObject, origin, prefix string) readObject {
+func (op readOperation) project(obj readObject, base, prefix string) readObject {
 	switch {
 	case op.path == "/":
 		return readRoot(obj)
@@ -202,9 +202,11 @@ func (op readOperation) project(obj readObject, origin, prefix string) readObjec
 		if !ok || strings.Contains(raw, "#") || strings.HasPrefix(raw, "//") {
 			return nil
 		}
+		baseURL, _ := url.Parse(base)
+		expected := baseURL.Path + op.path
 		next, err := url.Parse(raw)
-		if err != nil || next.User != nil || next.Opaque != "" || next.Path != op.path || next.EscapedPath() != op.path ||
-			(next.IsAbs() && !strings.EqualFold(next.Scheme+"://"+next.Host, origin)) {
+		if err != nil || next.User != nil || next.Opaque != "" || next.Path != expected || next.EscapedPath() != expected ||
+			(next.IsAbs() && !strings.EqualFold(next.Scheme+"://"+next.Host, baseURL.Scheme+"://"+baseURL.Host)) {
 			return nil
 		}
 		q, ok := readQuery(next.RawQuery)

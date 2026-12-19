@@ -55,7 +55,7 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	var writes atomic.Int32
 	const old = `{"id":"p1","name":"king-demo","config":{"token":"private-old","message":"old","labels":["a"]}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer test-only" || r.Header.Get("X-King-Preview") != "" || r.Header.Get("Cookie") != "" {
+		if r.Header.Get("Authorization") != "Bearer test-only" && r.Header.Get("Authorization") != "Bearer rotated-test" || r.Header.Get("X-King-Preview") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("unexpected forwarded headers")
 		}
 		if r.URL.Path == "/" {
@@ -78,8 +78,8 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 		fmt.Fprint(w, old)
 	}))
 	defer server.Close()
-	t.Setenv("KING_TEST_WRITE", "test-only")
-	db := &writeTestDB{target: store.TargetAccess{Environment: store.Environment{Slug: "prod", IsProduction: true}, BaseURL: server.URL, SecretRef: "KING_TEST_WRITE"}}
+	t.Setenv("KING_SECRET_TEST_WRITE", "test-only")
+	db := &writeTestDB{target: store.TargetAccess{Environment: store.Environment{Slug: "prod", IsProduction: true}, BaseURL: server.URL, SecretRef: "KING_SECRET_TEST_WRITE"}}
 	send := func(method, path, body, preview string, status int) writeObject {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/environments/"+db.target.Slug+path, strings.NewReader(body))
@@ -106,6 +106,9 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	}
 	send("PATCH", patch, `{"config":{"token":"private-other"}}`, changed["previewId"].(string), 409)
 	id := preview(body)["previewId"].(string)
+	t.Setenv(db.target.SecretRef, "rotated-test")
+	send("PATCH", patch, body, id, 409)
+	t.Setenv(db.target.SecretRef, "test-only")
 	db.target.Slug = "other"
 	send("PATCH", patch, body, id, 409)
 	db.target.Slug = "prod"

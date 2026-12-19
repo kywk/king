@@ -114,7 +114,8 @@ type Environment struct {
 }
 type TargetAccess struct {
 	Environment
-	ID, Revision       int64  `json:"-"`
+	ID, Revision       int64 `json:"-"`
+	Connection         `json:"-"`
 	BaseURL, SecretRef string `json:"-"`
 }
 
@@ -128,7 +129,7 @@ func (s *Store) Environments(ctx context.Context, tokenHash []byte) ([]Environme
 
 func (s *Store) Target(ctx context.Context, tokenHash []byte, slug string) (TargetAccess, error) {
 	var t TargetAccess
-	err := s.db.QueryRow(ctx, "SELECT e.slug,e.display_name,e.is_production,e.id,e.revision,e.base_url,e.secret_ref"+accessFrom+"AND e.slug=$2", tokenHash, slug).Scan(&t.Slug, &t.DisplayName, &t.IsProduction, &t.ID, &t.Revision, &t.BaseURL, &t.SecretRef)
+	err := s.db.QueryRow(ctx, "SELECT e.slug,e.display_name,e.is_production,e.id,e.revision,e.base_url,e.secret_ref,e.auth_type,e.header_name,e.connection_version"+accessFrom+"AND e.slug=$2", tokenHash, slug).Scan(&t.Slug, &t.DisplayName, &t.IsProduction, &t.ID, &t.Revision, &t.BaseURL, &t.SecretRef, &t.AuthType, &t.HeaderName, &t.ConnectionVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TargetAccess{}, ErrForbidden
 	}

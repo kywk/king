@@ -49,7 +49,7 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	target := store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: server.URL, SecretRef: "KING_TEST_READ"}
+	target := store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: server.URL, SecretRef: "KING_SECRET_TEST_READ"}
 	t.Setenv(target.SecretRef, "gateway-test")
 	for _, tc := range []struct {
 		method, path string

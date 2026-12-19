@@ -34,12 +34,12 @@ func TestRejectsAmbiguousImports(t *testing.T) {
 
 func fixture() (Manifest, ImportOptions) {
 	yes, no := true, false
-	prod := EnvironmentSpec{"prod", "Prod", "https://prod.test", "KING_SECRET_PROD", &yes, &yes}
-	dev := EnvironmentSpec{"dev", "Dev", "https://dev.test", "KING_SECRET_DEV", &no, &yes}
+	prod := EnvironmentSpec{"prod", "Prod", "https://prod.test", "KING_SECRET_PROD", &yes, &yes, Connection{}}
+	dev := EnvironmentSpec{"dev", "Dev", "https://dev.test", "KING_SECRET_DEV", &no, &yes, Connection{}}
 	m := Manifest{1, []EnvironmentSpec{prod, dev}, []PrincipalSpec{{"a", "Alice", &no}, {"b", "Bob", &no}}, []GrantSpec{
 		{"a", "prod", "Administrator", &no}, {"a", "dev", "Administrator", &no}, {"b", "dev", "Administrator", &no},
 	}}
-	o := ImportOptions{Actor: "test", HasSecret: func(string) bool { return true }, Policy: Policy{"https://issuer.test", map[string]Target{"prod": {prod.BaseURL, prod.SecretRef}, "dev": {dev.BaseURL, dev.SecretRef}}}}
+	o := ImportOptions{Actor: "test", HasSecret: func(string) bool { return true }, Policy: Policy{"https://issuer.test", map[string]Target{"prod": {prod.BaseURL, prod.SecretRef, prod.Connection}, "dev": {dev.BaseURL, dev.SecretRef, dev.Connection}}}}
 	return m, o
 }
 
@@ -197,8 +197,52 @@ func TestManagementLifecycle(t *testing.T) {
 	if err = peer.BeginWrite(ctx, w, &unused, intent); !errors.Is(err, ErrConflict) {
 		t.Fatal("old preview after grant restoration", err)
 	}
+	_, err = s.SavePreview(ctx, w, unused)
+	must(err)
+	prod := m.Environments[0]
+	prod.ConnectionVersion++
+	o.Policy.Targets["prod"] = Target{prod.BaseURL, prod.SecretRef, prod.Connection}
+	_, err = s.Import(ctx, Manifest{Version: 4, Environments: []EnvironmentSpec{prod}}, o)
+	must(err)
+	rotated, err := s.Target(ctx, a, "prod")
+	must(err)
+	if rotated.Revision != w.Revision+1 || rotated.ConnectionVersion != 1 {
+		t.Fatal("rotation did not advance revision")
+	}
+	if err = peer.BeginWrite(ctx, w, &unused, intent); !errors.Is(err, ErrConflict) {
+		t.Fatal("preview survived rotation", err)
+	}
 	must(s.Logout(ctx, a))
 	if _, err = s.Session(ctx, a); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
+	}
+}
+
+func TestConnectionRequiresExactPolicy(t *testing.T) {
+	m, o := fixture()
+	e := &m.Environments[0]
+	e.BaseURL += "/admin/v1"
+	e.Connection = Connection{"api_key", "X-API-Key", 1}
+	if m.validate(o) == nil {
+		t.Fatal("policy mismatch")
+	}
+	o.Policy.Targets[e.Slug] = Target{e.BaseURL, e.SecretRef, e.Connection}
+	if err := m.validate(o); err != nil {
+		t.Fatal(err)
+	}
+	for _, header := range []string{"Host", "Cookie", "Proxy-Authorization", "X-Forwarded-For", "X-King-Preview", "Authorization", "X-API-Key\r\n"} {
+		e.HeaderName = header
+		o.Policy.Targets[e.Slug] = Target{e.BaseURL, e.SecretRef, e.Connection}
+		if m.validate(o) == nil {
+			t.Fatal("unsafe header accepted")
+		}
+	}
+	for _, base := range []string{"http://prod.test", "https://prod.test/a/..", "https://prod.test/%2f", "https://user@prod.test", "https://prod.test/?key=x"} {
+		if _, _, ok := (Connection{}).Endpoint(base, e.SecretRef); ok {
+			t.Fatal(base)
+		}
+	}
+	if _, _, ok := (Connection{}).Endpoint(e.BaseURL, "KING_KEY"); ok {
+		t.Fatal("unrelated secret accepted")
 	}
 }

@@ -5,6 +5,8 @@
       "slug": "dev",
       "displayName": "Dev",
       "baseURL": "https://dev.example.test",
+      "authType": "bearer",
+      "connectionVersion": 1,
       "secretRef": "KING_SECRET_DEV",
       "isProduction": false,
       "enabled": true

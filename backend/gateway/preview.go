@@ -18,7 +18,7 @@ type writePlan struct {
 	before, scope  writeObject
 }
 
-func (c writeClient) lookup(ctx context.Context, kind, ref string, absent bool) (writeResponse, error) {
+func (c connector) lookup(ctx context.Context, kind, ref string, absent bool) (writeResponse, error) {
 	res, err := c.call(ctx, "GET", "/"+kind+"/"+ref, nil, "")
 	if err != nil {
 		return res, err
@@ -45,7 +45,7 @@ func writeRef(obj writeObject, k string) string {
 }
 
 // Only accept an absence proof from a complete collection at the requested scope.
-func (op writeOperation) pluginAbsent(ctx context.Context, c writeClient, path string) error {
+func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path string) error {
 	res, err := c.call(ctx, "GET", path, nil, "")
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (op writeOperation) pluginAbsent(ctx context.Context, c writeClient, path s
 	return nil
 }
 
-func (op writeOperation) resolve(ctx context.Context, c writeClient) (writePlan, error) {
+func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, error) {
 	plan := writePlan{path: "/" + op.kind, scope: writeObject{}}
 	if op.ref != "" {
 		res, err := c.lookup(ctx, op.kind, op.ref, false)
@@ -179,7 +179,7 @@ func writePreviewID() string {
 	return "p_" + base64.RawURLEncoding.EncodeToString(b[:])
 }
 
-func (p writePlan) proof(key []byte, id string, auth store.Write, op writeOperation) *store.Proof {
+func (p writePlan) proof(key []byte, id string, auth store.Write, op writeOperation, secret string) *store.Proof {
 	mac := func(domain string, values ...any) []byte {
 		h := hmac.New(sha256.New, key)
 		h.Write([]byte("king.preview.v1." + domain))
@@ -189,7 +189,7 @@ func (p writePlan) proof(key []byte, id string, auth store.Write, op writeOperat
 	return &store.Proof{
 		KeyVersion: base64.RawURLEncoding.EncodeToString(mac("key")[:12]),
 		IDHash:     mac("id", id),
-		RequestMAC: mac("request", auth, op.method, op.path, p.path, p.id, op.submitted, op.body),
+		RequestMAC: mac("request", auth, secret, op.method, op.path, p.path, p.id, op.submitted, op.body),
 		BeforeMAC:  mac("before", p.before, p.scope, p.etag),
 	}
 }

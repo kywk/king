@@ -1,15 +1,12 @@
 package gateway
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -184,55 +181,23 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	return op, nil
 }
 
-type writeClient struct{ base, token string }
-
-var writeHTTP = &http.Client{
-	Transport:     &http.Transport{DisableKeepAlives: true},
-	Timeout:       5 * time.Second,
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-}
-
-func writeNewClient(t store.TargetAccess) (writeClient, error) {
-	u, err := url.Parse(t.BaseURL)
-	token := os.Getenv(t.SecretRef)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || strings.ContainsAny(t.BaseURL, "?#") ||
-		!(u.Scheme == "https" || u.Scheme == "http" && (net.ParseIP(u.Hostname()).IsLoopback() || u.Hostname() == "localhost")) ||
-		strings.TrimSpace(token) == "" || strings.ContainsAny(token, "\r\n") {
-		return writeClient{}, writeUpstream
-	}
-	return writeClient{t.BaseURL, token}, nil
-}
-
 type writeResponse struct {
 	status int
 	data   writeObject
 	etag   string
 }
 
-func (c writeClient) call(ctx context.Context, method, path string, body writeObject, etag string) (writeResponse, error) {
+func (c connector) call(ctx context.Context, method, path string, body writeObject, etag string) (writeResponse, error) {
 	var out writeResponse
-	var reader io.Reader
+	var payload []byte
 	if body != nil {
-		b, _ := json.Marshal(body)
-		reader = bytes.NewReader(b)
+		payload, _ = json.Marshal(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
-	if err != nil {
-		return out, writeUpstream
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if etag != "" && strings.HasPrefix(etag, `"`) && strings.HasSuffix(etag, `"`) {
-		req.Header.Set("If-Match", etag)
-	}
-	res, err := writeHTTP.Do(req)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return out, &writeError{504, "UPSTREAM_TIMEOUT"}
-		}
-		return out, writeUpstream
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	res, failure := c.do(ctx, method, path, payload, etag)
+	if failure != nil {
+		return out, failure
 	}
 	defer res.Body.Close()
 	out.status = res.StatusCode
@@ -248,7 +213,11 @@ func (c writeClient) call(ctx context.Context, method, path string, body writeOb
 		return out, writeUpstream
 	}
 	out.data, _ = writeDecode(raw)
-	if out.status >= 400 && out.status < 500 && out.status != 401 && out.status != 403 && out.status != 408 {
+	// The internal root inventory may contain the admin origin and TLS configuration.
+	if path != "/" && !readSafe(out.data, c.secret, c.origin) {
+		return out, writeUpstream
+	}
+	if out.status >= 400 && out.status < 500 && out.status != 408 {
 		return out, nil
 	}
 	if out.status < 200 || out.status >= 300 || out.data == nil {
@@ -331,7 +300,7 @@ func (p WritePolicy) Write(w http.ResponseWriter, r *http.Request, tokenHash []b
 }
 
 func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, target store.TargetAccess, db writeStore, key []byte) (result writeResponse, err error) {
-	client, err := writeNewClient(target)
+	client, err := newConnector(target)
 	if err != nil {
 		return result, err
 	}
@@ -374,7 +343,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 			if op.preview {
 				previewID = writePreviewID()
 			}
-			proof = plan.proof(key, previewID, auth, op)
+			proof = plan.proof(key, previewID, auth, op, client.secret)
 			if op.preview {
 				expiry, e := db.SavePreview(ctx, auth, *proof)
 				if e != nil {
@@ -397,7 +366,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 	return result, err
 }
 
-func (op writeOperation) submit(ctx context.Context, id string, db writeStore, client writeClient, plan writePlan, auth store.Write, proof *store.Proof) (writeResponse, error) {
+func (op writeOperation) submit(ctx context.Context, id string, db writeStore, client connector, plan writePlan, auth store.Write, proof *store.Proof) (writeResponse, error) {
 	intent := store.Intent{RequestID: id, Action: op.kind + "." + strings.ToLower(op.method), ResourceID: plan.id}
 	if e := db.BeginWrite(ctx, auth, proof, intent); e != nil {
 		return writeResponse{}, e
@@ -405,6 +374,8 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 	result, e := client.call(ctx, op.method, plan.path, op.body, plan.etag)
 	outcome := "succeeded"
 	switch {
+	case e == authFailed || e == upstreamForbidden:
+		outcome = "failed"
 	case e != nil:
 		outcome = "unknown"
 	case result.status >= 400:
@@ -427,6 +398,9 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 		return result, &writeError{status, "WRITE_OUTCOME_UNKNOWN"}
 	}
 	if outcome == "failed" {
+		if e != nil {
+			return result, e
+		}
 		return result, &writeError{result.status, "UPSTREAM_ERROR"}
 	}
 	return result, nil
