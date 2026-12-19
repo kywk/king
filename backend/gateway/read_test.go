@@ -38,6 +38,11 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 			fmt.Fprintf(w, `{"data":[{"name":"orders"}],"offset":"a+/=","next":"http://%s/services/orders/routes?offset=a%%2B%%2F%%3D"}`, r.Host)
 		case "/routes/r/plugins":
 			fmt.Fprint(w, `{"data":[{"name":"king-demo","config":{"token":"hidden","labels":["blue"],"message":"hello"}}],"next":null}`)
+		case "/keys/item", "/key-sets/item", "/vaults/item":
+			fmt.Fprint(w, `{"id":"item","name":"env","prefix":"test","pem":{"private_key":"hidden"},"jwk":"hidden","config":{"password":"hidden"}}`)
+		case "/keys/denied":
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"message":"hidden"}`)
 		case "/consumers":
 			fmt.Fprint(w, `{"data":[{"username":"tester","custom_id":"external","credentials":["hidden"]}]}`)
 		case "/consumers/c":
@@ -77,6 +82,10 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		{"dev", "GET", "/schemas/plugins/unloaded", 404, "NOT_FOUND"},
 		{"dev", "GET", "/services/orders/routes?size=25", 200, readPrefix + "/services/orders/routes?offset=a%2B%2F%3D"},
 		{"dev", "GET", "/routes/r/plugins", 200, `"labels":["blue"],"message":"hello"`},
+		{"dev", "GET", "/keys/item", 200, `"private_present":true`},
+		{"dev", "GET", "/key-sets/item", 200, `"name":"env"`},
+		{"dev", "GET", "/vaults/item", 200, `"sample":false`},
+		{"dev", "GET", "/keys/denied", 403, "UPSTREAM_FORBIDDEN"},
 		{"dev", "GET", "/consumers", 200, "external"},
 		{"dev", "GET", "/consumers/c", 200, "tester"},
 		{"dev", "GET", "/services", 502, "UPSTREAM_ERROR"},
