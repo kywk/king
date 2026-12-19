@@ -127,6 +127,7 @@ async function cleanUp(context, slug, paths) {
 }
 
 const basicAuth = '/dev/plugins/basic-auth/create'
+const globalScope = page => page.locator('.selection-group .Global-check')
 
 async function checkInvalidScopes(page, paths) {
   const writes = []
@@ -155,9 +156,8 @@ async function createScopedPlugin(page, kind, id, created) {
     const fresh = await context.newPage()
     const checkForm = async target => {
       await expect(target).toHaveURL(origin + path)
-      const form = target.locator('.vue-form-generator')
-      await expect(form).toBeVisible()
-      await expect(form.getByText('Global', { exact: true })).toBeHidden()
+      await expect(target.getByTestId('form-actions')).toBeVisible()
+      await expect(globalScope(target)).toBeHidden()
     }
     await page.goto(path)
     await checkForm(page)
@@ -232,7 +232,8 @@ async function checkGateway(page, slug, browserName) {
       `/dev/routes/create?routeId=${route.id}`,
     ])
     await page.goto(basicAuth)
-    await expect(page.locator('.vue-form-generator').getByText('Global', { exact: true })).toBeVisible()
+    await expect(globalScope(page)).toBeVisible()
+    await expect(globalScope(page).getByRole('radio')).toBeChecked()
     const servicePlugin = await createScopedPlugin(page, 'service', service.id, created)
     await page.goto(`/dev/services/${service.id}/plugins`)
     await removeRow(page, slug, 'Basic Authentication', servicePlugin.id)
