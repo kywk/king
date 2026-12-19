@@ -12,10 +12,10 @@ test('a services-only grant hides Routes and blocks direct creation', async ({ p
         return route.fulfill({ json: { userId: 'test', displayName: 'Admin', role: 'Administrator', pageSize: 25, csrfToken: 'fixture' } })
       case '/api/environments':
         return route.fulfill({ json: { data: [
-          { slug: 'dev', displayName: 'DEV', isProduction: false, capabilities: ['services.read'] },
+          { slug: 'dev', displayName: 'DEV', isProduction: false, capabilities: ['routes.read', 'services.write'] },
         ] } })
-      case admin:
-        return route.fulfill({ json: { version: '3.9.5', edition: 'community' } })
+      case '/api/environments/dev/capabilities':
+        return route.fulfill({ json: { revision: '1', scope: { environment: 'dev', workspaceId: null }, limitations: ['ROOT_UNAVAILABLE'], operations: [{ id: 'services.list' }] } })
       case admin + '/services':
         expect(request.method()).toBe('GET')
         return route.fulfill({ json: { data: [], next: null } })
@@ -25,6 +25,7 @@ test('a services-only grant hides Routes and blocks direct creation', async ({ p
   })
 
   await page.goto(origin + '/dev/services')
+  await expect(page.getByText('Gateway root information unavailable')).toBeVisible()
   await expect(page.getByText('Read only')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Routes' })).toHaveCount(0)
   await page.goto(origin + '/dev/services/create')

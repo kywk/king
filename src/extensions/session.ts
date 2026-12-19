@@ -18,9 +18,29 @@ export interface Environment {
   capabilities: string[]
 }
 
-const writablePlugins = new Set<string>()
-export const mayWritePlugin = (name: string) => mayWrite('plugin') && writablePlugins.has(name)
-export const canCreatePlugin = () => mayWrite('plugin') && writablePlugins.size > 0
+interface Operation {
+  id: string
+  plugin?: string
+  scopes?: string[]
+}
+
+interface Manifest {
+  revision: string
+  scope: { environment: string, workspaceId: null }
+  operations: Operation[]
+  limitations: string[]
+}
+
+const manifest = shallowRef<Manifest>()
+export const rootUnavailable = computed(() => manifest.value?.limitations.includes('ROOT_UNAVAILABLE'))
+export const hasCapability = (id: string) => !!manifest.value?.operations.some(op => op.id === id)
+export const canRead = (entity: string) => hasCapability(entity + 's.get')
+export const mayWrite = (entity: string) => ['create', 'update', 'delete'].some(action => hasCapability(entity + 's.' + action))
+export const pluginScope = (query: Record<string, unknown>) => query.routeId ? 'route' : query.serviceId ? 'service' : 'global'
+export const mayWritePlugin = (name: string, action: string, scope: string) =>
+  !!manifest.value?.operations.some(op => op.id === 'plugins.' + action && op.plugin === name && op.scopes?.includes(scope))
+export const canCreatePlugin = (scope: string) =>
+  !!manifest.value?.operations.some(op => op.id === 'plugins.create' && op.scopes?.includes(scope))
 
 const identity = shallowRef<Session>()
 const directory = shallowRef<Environment[]>([])
@@ -29,9 +49,6 @@ export const session = computed(() => identity.value)
 export const environments = computed(() => directory.value)
 export const environment = computed(() => current.value)
 export const slug = location.pathname.split('/')[1]
-export const hasCapability = (name: string) => !!current.value?.capabilities.includes(name)
-export const canRead = (entity: string) => ['service', 'route', 'plugin', 'consumer'].includes(entity) && hasCapability(`${entity}s.read`)
-export const mayWrite = (entity: string) => entity !== 'consumer' && canRead(entity) && hasCapability(entity + 's.write')
 export const saving = shallowRef(false)
 export const dirty = shallowRef(false)
 export const readOnly = computed(() => !['service', 'route', 'plugin'].some(mayWrite))
@@ -73,6 +90,29 @@ async function request(path: string, method = 'GET', body?: string) {
   return response
 }
 
+export async function refreshCapabilities() {
+  try {
+    const data: Manifest = await (await request('/api/environments/' + slug + '/capabilities')).json()
+    if (typeof data.revision !== 'string' || !data.revision || data.scope?.environment !== slug ||
+      data.scope.workspaceId !== null || !Array.isArray(data.limitations) || !Array.isArray(data.operations) ||
+      !data.operations.every(op => typeof op.id === 'string' && (!/^plugins\.(create|update|delete)$/.test(op.id) ||
+        (typeof op.plugin === 'string' && op.plugin && Array.isArray(op.scopes) && op.scopes.length)))) {
+      throw new AccessError(502)
+    }
+    const changed = manifest.value?.revision !== data.revision
+    manifest.value = data
+    return changed
+  } catch (error) {
+    manifest.value = undefined
+    if (current.value && error instanceof AccessError && [401, 403].includes(error.status)) {
+      identity.value = undefined
+      directory.value = []
+      current.value = undefined
+    }
+    throw error
+  }
+}
+
 export async function loadSession(): Promise<Info | undefined> {
   const user: Session = await (await request('/api/session')).json()
   if (user.role !== 'Administrator' || !user.userId || !user.displayName ||
@@ -94,16 +134,20 @@ export async function loadSession(): Promise<Info | undefined> {
     throw new AccessError(403)
   }
   current.value = target
+  await refreshCapabilities()
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && !saving.value) {
+      try {
+        await refreshCapabilities()
+      } catch {
+        location.reload()
+      }
+    }
+  })
+  if (rootUnavailable.value) return {}
   const info: Info = await (await request(adminUrl())).json()
   if (typeof info.version !== 'string' || !info.version || !info.edition || !['community', 'enterprise'].includes(info.edition)) {
     throw new AccessError(502)
-  }
-  if (info.king_write_supported !== true) {
-    current.value = { ...target, capabilities: target.capabilities.filter(c => !c.endsWith('.write')) }
-  }
-  writablePlugins.clear()
-  for (const [name, loaded] of Object.entries(info.plugins?.available_on_server ?? {})) {
-    if (loaded === true) writablePlugins.add(name)
   }
   return info
 }
@@ -125,26 +169,22 @@ export async function logout() {
   location.replace('/')
 }
 
-const readRoutes: Record<string, string[]> = {
-  'service-list': ['service'],
-  'service-detail': ['service'],
-  'service-detail-routes': ['service', 'route'],
-  'service-detail-plugins': ['service', 'plugin'],
-  'route-list': ['route'],
-  'route-detail': ['route'],
-  'route-detail-plugins': ['route', 'plugin'],
-  'consumer-list': ['consumer'],
-  'consumer-detail': ['consumer'],
-  'consumer-detail-plugins': ['consumer', 'plugin'],
-  'plugin-list': ['plugin'],
-  'plugin-detail': ['plugin'],
-}
-
-const writeRoutes = new Map([
-  ['service-create', 'service'], ['service-edit', 'service'],
-  ['route-create', 'route'], ['route-edit', 'route'],
-  ['plugin-select', 'plugin'], ['plugin-create', 'plugin'], ['plugin-edit', 'plugin'],
+const routes = new Map<string, string[]>([
+  ['overview', []], ['not-found', []],
+  ['plugin-select', ['plugins.create']],
 ])
+for (const entity of ['service', 'route', 'plugin', 'consumer']) {
+  const resource = entity + 's'
+  routes.set(entity + '-list', [resource + '.list'])
+  routes.set(entity + '-detail', [resource + '.get'])
+  if (entity !== 'consumer') {
+    routes.set(entity + '-create', [resource + '.create'])
+    routes.set(entity + '-edit', [resource + '.get', resource + '.update'])
+  }
+  if (entity !== 'plugin') {
+    routes.set(entity + '-detail-plugins', [resource + '.get', 'plugins.list'])
+  }
+}
+routes.set('service-detail-routes', ['services.get', 'routes.list'])
 
-export const canOpen = (name: string) => mayWrite(writeRoutes.get(name) ?? '') || name === 'overview' || name === 'not-found' ||
-  (Object.prototype.hasOwnProperty.call(readRoutes, name) && readRoutes[name].every(canRead))
+export const canOpen = (name: string) => !!routes.get(name)?.every(hasCapability)

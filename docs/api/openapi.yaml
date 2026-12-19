@@ -129,8 +129,61 @@ paths:
                           type: array
                           uniqueItems: true
                           items: { type: string }
-                          description: 依環境與資源政策列出能力，實際寫入另檢查版本、資料庫模式及外掛支援。
+                          description: 僅供舊版導覽。新用戶端依 getEnvironmentCapabilities 判斷操作。
                           example: [services.read, routes.read, plugins.read, consumers.read, status.read, services.write]
+        default: { $ref: '#/components/responses/Error' }
+  /api/environments/{env}/capabilities:
+    get:
+      operationId: getEnvironmentCapabilities
+      summary: 取得目前使用者在該環境可用的操作與限制
+      description: 缺項即停用，失效時重新取得。清單與版次均不作為授權憑證，預覽與提交會重新檢查。
+      parameters:
+        - { in: path, name: env, required: true, schema: { $ref: '#/components/schemas/Env' } }
+      responses:
+        '200':
+          description: 無法讀取根資訊時僅列出既有唯讀入口，上游仍可拒絕。
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, scope, operations, limitations]
+                properties:
+                  revision: { type: string, minLength: 1 }
+                  scope:
+                    type: object
+                    required: [environment, workspaceId]
+                    properties:
+                      environment: { $ref: '#/components/schemas/Env' }
+                      workspaceId: { type: string, nullable: true, enum: [null] }
+                  operations:
+                    type: array
+                    uniqueItems: true
+                    items:
+                      oneOf:
+                        - type: object
+                          required: [id]
+                          properties:
+                            id:
+                              type: string
+                              enum: [services.list, services.get, services.create, services.update, services.delete,
+                                routes.list, routes.get, routes.create, routes.update, routes.delete,
+                                plugins.list, plugins.get, consumers.list, consumers.get, status.read, king-demo.read]
+                        - type: object
+                          required: [id, plugin, scopes]
+                          properties:
+                            id: { type: string, enum: [plugins.create, plugins.update, plugins.delete] }
+                            plugin: { type: string, minLength: 1 }
+                            scopes:
+                              type: array
+                              minItems: 1
+                              uniqueItems: true
+                              items: { type: string, enum: [global, route, service] }
+                  limitations:
+                    type: array
+                    uniqueItems: true
+                    items: { type: string, enum: [ROOT_UNAVAILABLE, UNSUPPORTED_GATEWAY, SCHEMA_UNAVAILABLE] }
         default: { $ref: '#/components/responses/Error' }
   /api/environments/{env}/previews:
     post:

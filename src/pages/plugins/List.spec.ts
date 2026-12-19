@@ -21,6 +21,11 @@ for (const production of [false, true]) {
           return route.fulfill({ json: { userId: 'test', displayName: 'Admin', role: 'Administrator', pageSize: 25, csrfToken: 'fixture' } })
         case '/api/environments':
           return route.fulfill({ json: { data: [{ slug, displayName: slug, isProduction: production, capabilities: ['plugins.read', 'plugins.write', 'routes.read'] }] } })
+        case base + '/capabilities':
+          return route.fulfill({ json: {
+            revision: '1', scope: { environment: slug, workspaceId: null }, limitations: [],
+            operations: [{ id: 'routes.get' }, { id: 'plugins.list' }, { id: 'plugins.update', plugin: plugin.name, scopes: [production ? 'route' : 'global'] }],
+          } })
         case base + '/admin':
           return route.fulfill({ json: { version: '3.9.5', edition: 'community', king_write_supported: true, plugins: { available_on_server: { [plugin.name]: true } } } })
         case base + '/admin/routes/r1':

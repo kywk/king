@@ -11,7 +11,7 @@
     </template>
     <HeaderBackButton entity="plugin" />
     <HeaderEditButton
-      v-if="!route.query.consumerId && mayWritePlugin(pluginType)"
+      v-if="!route.query.consumerId && mayWritePlugin(pluginType, 'update', pluginScope(route.query))"
       entity="plugin"
       :route-options="{ query: route.query }"
     />
@@ -28,7 +28,7 @@ import { computed, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 import { PluginConfigCard, PluginIcon } from '@kong-ui-public/entities-plugins'
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
-import { canRead, mayWritePlugin } from '@/extensions/session'
+import { canRead, mayWritePlugin, pluginScope } from '@/extensions/session'
 import { pluginMeta } from '@/pages/plugins/PluginMeta'
 
 defineOptions({

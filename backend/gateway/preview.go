@@ -170,6 +170,13 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 			}
 		}
 	}
+	if op.kind == "plugins" {
+		schema := pluginSchema(ctx, c, writePluginName(op.body, plan.before))
+		if schema == nil {
+			return plan, &writeError{403, "SCHEMA_UNAVAILABLE"}
+		}
+		plan.scope["schema"] = schema
+	}
 	return plan, nil
 }
 

@@ -17,7 +17,7 @@
     :cache-identifier="cacheIdentifier"
     :config="pluginListConfig"
     :can-create="canCreate"
-    :can-delete="canWrite"
+    :can-delete="row => canWrite(row, 'delete')"
     :can-edit="canWrite"
     :can-toggle="canWrite"
     :can-retrieve="canRetrieve"
@@ -41,7 +41,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, mayWritePlugin, canCreatePlugin } from '@/extensions/session'
+import { canRead, mayWritePlugin, canCreatePlugin, pluginScope } from '@/extensions/session'
 import { createAdminClient } from '@/services/apiService'
 import { EntityType } from '@/types'
 
@@ -144,8 +144,9 @@ const pluginListConfig = reactive({
   filterSchema,
 })
 
-const canCreate = () => entityType.value !== 'consumers' && canCreatePlugin()
-const canWrite = (row: EntityRow) => entityType.value !== 'consumers' && !row.consumer && !row.consumer_group && mayWritePlugin(row.name)
+const canCreate = () => entityType.value !== 'consumers' && canCreatePlugin(pluginScope(scopedQuery.value))
+const canWrite = (row: EntityRow, action = 'update') => entityType.value !== 'consumers' && !row.consumer && !row.consumer_group &&
+  mayWritePlugin(row.name, action, row.route ? 'route' : row.service ? 'service' : 'global')
 const canRetrieve = async () => canRead('plugin')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

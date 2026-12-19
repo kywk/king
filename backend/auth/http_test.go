@@ -101,13 +101,16 @@ func TestSessionProtectsPreferencesAndGateway(t *testing.T) {
 		w.WriteHeader(204)
 	}
 	request("GET", "/api/environments/prod/admin", "", 403)
+	request("GET", "/api/environments/prod/capabilities", "", 403)
+	request("POST", "/api/environments/dev/capabilities", "", 404)
+	request("GET", "/api/environments/dev/capabilities", "", 204)
 	origin = "https://other.test"
 	request("POST", "/api/environments/dev/previews", "", 403)
 	origin = h.Origin
 	request("POST", "/api/environments/dev/previews", "", 204)
 	request("POST", "/auth/logout", "", 204)
 	request("GET", "/api/environments/dev/admin/", "", 401)
-	if calls != 1 {
+	if calls != 2 {
 		t.Fatal("unexpected gateway calls")
 	}
 }

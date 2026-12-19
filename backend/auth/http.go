@@ -95,7 +95,7 @@ func storeError(w http.ResponseWriter, err error) {
 	}
 }
 
-var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(admin(?:/.*)?|previews)$`)
+var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(admin(?:/.*)?|previews|capabilities)$`)
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-Id", oauth2.GenerateVerifier())
@@ -155,7 +155,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.environments(w, r, hash)
 	default:
 		m := gatewayPath.FindStringSubmatch(path)
-		if m == nil || m[2] == "previews" && r.Method != "POST" || h.Gateway == nil {
+		if m == nil || h.Gateway == nil ||
+			m[2] == "previews" && r.Method != "POST" ||
+			m[2] == "capabilities" && r.Method != "GET" {
 			fail(w, 404, "NOT_FOUND")
 			return
 		}
