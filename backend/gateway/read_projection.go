@@ -123,6 +123,9 @@ func readFlat(v any) bool {
 }
 
 func readEntity(resource string, obj readObject) readObject {
+	if secretKind(resource) {
+		return secretProject(resource, obj)
+	}
 	if tlsKind(resource) {
 		return tlsProject(resource, obj)
 	}
@@ -168,6 +171,11 @@ func (op readOperation) project(obj readObject, base, prefix string) readObject 
 			return nil
 		}
 		return readObject{"database": readObject{"reachable": reachable}, "server": readObject{"total_requests": total}}
+	case vaultProbe.MatchString(op.path):
+		if obj["resolved"] != true {
+			return nil
+		}
+		return readObject{"resolved": true}
 	case op.path == "/king-demo/info":
 		if obj["name"] != "king-demo" || obj["version"] != "1.0.0" {
 			return nil

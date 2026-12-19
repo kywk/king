@@ -94,6 +94,9 @@ func tlsProject(kind string, obj writeObject) writeObject {
 // Only internal certificate lookups and submissions may contain PEM. The raw
 // response stays local for proof binding and is projected before returning.
 func safeAdminResponse(path string, obj writeObject, c connector) bool {
+	if path == "/keys" || strings.HasPrefix(path, "/keys/") || strings.HasPrefix(path, "/keys?") {
+		return safeKeyResponse(obj, c)
+	}
 	if strings.HasPrefix(path, "/certificates/") || path == "/certificates" || strings.HasPrefix(path, "/ca_certificates/") || path == "/ca_certificates" {
 		safe := writeObject{}
 		for k, v := range obj {

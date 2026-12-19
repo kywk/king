@@ -38,7 +38,7 @@ type writeOperation struct {
 	preview, requirePreview                    bool
 }
 
-var writeKinds = []string{"services", "routes", "plugins", "certificates", "ca_certificates", "snis"}
+var writeKinds = []string{"services", "routes", "plugins", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"}
 
 type WritePolicy struct {
 	environments []string
@@ -62,7 +62,7 @@ func NewWritePolicy(environments, resources string) (WritePolicy, error) {
 }
 
 func (p WritePolicy) allows(slug, kind string) bool {
-	return slices.Contains(p.environments, slug) && (p.resources == nil && !tlsKind(kind) || p.resources[slug+":"+kind])
+	return slices.Contains(p.environments, slug) && (p.resources == nil && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
 }
 
 func (p WritePolicy) Capabilities(slug string) []string {
@@ -170,7 +170,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if !p.allows(t.Slug, op.kind) {
 		return op, store.ErrForbidden
 	}
-	if tlsKind(op.kind) {
+	if tlsKind(op.kind) || secretKind(op.kind) {
 		op.requirePreview = true
 	} else if op.preview && !t.IsProduction {
 		return op, writeInvalid
@@ -336,7 +336,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if op.preview {
 			previewID = writePreviewID()
 		}
-		if op.method == "POST" && (tlsKind(op.kind) || op.kind == "services" && op.body["name"] == nil) {
+		if op.method == "POST" && (tlsKind(op.kind) || secretKind(op.kind) || op.kind == "services" && op.body["name"] == nil) {
 			if !op.requirePreview {
 				previewID = writePreviewID()
 			}
@@ -360,7 +360,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
 			}
 		}
-		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: tlsKind(op.kind)}
+		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: tlsKind(op.kind) || secretKind(op.kind)}
 		var proof *store.Proof
 		if op.requirePreview {
 			proof = plan.proof(key, previewID, auth, op, client.secret)
@@ -370,7 +370,9 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 					return e
 				}
 				result = writeResponse{status: 200, data: writeObject{"previewId": previewID, "expiresAt": expiry.UTC(), "diff": plan.diff(op)}}
-				if tlsKind(op.kind) {
+				if secretKind(op.kind) {
+					result.data["secretImpact"] = readFields(plan.scope, "references blocked")
+				} else if tlsKind(op.kind) {
 					result.data["tlsImpact"] = readFields(plan.scope, "certificate references blocked")
 				}
 				if op.method == "DELETE" {
@@ -384,6 +386,9 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		}
 
 		if plan.scope["blocked"] == true {
+			if secretKind(op.kind) {
+				return &writeError{409, "RESOURCE_IN_USE"}
+			}
 			return &writeError{409, "TLS_IN_USE"}
 		}
 		result, e = op.submit(ctx, id, db, client, plan, auth, proof)

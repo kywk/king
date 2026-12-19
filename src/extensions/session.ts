@@ -51,7 +51,7 @@ export const environment = computed(() => current.value)
 export const slug = location.pathname.split('/')[1]
 export const saving = shallowRef(false)
 export const dirty = shallowRef(false)
-export const readOnly = computed(() => !['service', 'route', 'plugin'].some(mayWrite))
+export const readOnly = computed(() => !['service', 'route', 'plugin', 'key', 'key-set', 'vault'].some(mayWrite))
 
 export const environmentLabel = (env: Environment) =>
   `${env.displayName}${env.displayName.toLowerCase() === env.slug ? '' : ' (' + env.slug + ')'}${env.isProduction ? ' · PRODUCTION' : ''}`
@@ -170,6 +170,7 @@ export async function logout() {
 }
 
 const routes = new Map<string, string[]>([
+  ['secrets', ['keys.list', 'key-sets.list', 'vaults.list']],
   ['tls', ['certificates.list', 'ca_certificates.list', 'snis.list']],
   ['overview', []], ['not-found', []],
   ['plugin-select', ['plugins.create']],

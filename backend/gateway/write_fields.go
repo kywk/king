@@ -109,6 +109,9 @@ func writeEnum(values ...string) func(any) bool {
 type writeSchema map[string]func(any) bool
 
 var writeFields = map[string]writeSchema{
+	"keys":            keyFields,
+	"key-sets":        setFields,
+	"vaults":          vaultFields,
 	"certificates":    tlsCertificateFields,
 	"ca_certificates": tlsCAFields,
 	"snis":            tlsSNIFields,
@@ -206,6 +209,9 @@ func (op writeOperation) validate(before writeObject) bool {
 	if op.kind == "plugins" && op.body["name"] != nil && op.body["name"] != name {
 		return false
 	}
+	if secretKind(op.kind) {
+		return op.validSecret(before)
+	}
 	if tlsKind(op.kind) {
 		return op.validTLS()
 	}
@@ -217,6 +223,9 @@ func (op writeOperation) validate(before writeObject) bool {
 
 // Project only typed fields. Never copy arbitrary nested objects from Kong.
 func writeProject(kind string, obj writeObject) writeObject {
+	if secretKind(kind) {
+		return secretProject(kind, obj)
+	}
 	if tlsKind(kind) {
 		return tlsProject(kind, obj)
 	}

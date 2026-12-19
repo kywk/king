@@ -29,7 +29,7 @@ type readOperation struct {
 
 func matchRead(method, path string) (readOperation, bool) {
 	op := readOperation{path: path}
-	if path == "/" || path == "/status" || path == "/king-demo/info" {
+	if vaultProbe.MatchString(path) || path == "/" || path == "/status" || path == "/king-demo/info" {
 		return op, method == "GET"
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
@@ -61,7 +61,7 @@ func matchRead(method, path string) (readOperation, bool) {
 		return op, false
 	}
 	op.list = len(parts)%2 == 1
-	return op, tlsKind(op.resource) || op.resource == "consumers" || op.resource == "services" || op.resource == "routes" || op.resource == "plugins"
+	return op, secretKind(op.resource) || tlsKind(op.resource) || op.resource == "consumers" || op.resource == "services" || op.resource == "routes" || op.resource == "plugins"
 }
 
 func validReadOffset(s string) bool {
@@ -187,7 +187,7 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 				code = "NOT_FOUND"
 			}
 			details := readErrorDetails(obj)
-			if !readSafe(details, client.secret, client.origin) {
+			if secretKind(op.resource) || vaultProbe.MatchString(op.path) || !readSafe(details, client.secret, client.origin) {
 				details = nil
 			}
 			writeReadError(w, status, code, details)
