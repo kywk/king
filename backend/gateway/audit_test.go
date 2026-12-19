@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -37,6 +38,32 @@ func TestAuditCursorBoundToSessionAndFilters(t *testing.T) {
 	w.TokenHash = []byte("b")
 	if _, ok := auditFilter("cursor="+cursor, key, w); ok {
 		t.Fatal("session replay")
+	}
+}
+
+func TestAuditRecoveryRequiresExplicitApproval(t *testing.T) {
+	prod := []string{"prod"}
+	for _, tc := range []struct {
+		envs, resources string
+		read, reconcile []string
+		want            bool
+	}{
+		{"", "prod:services", prod, prod, false},
+		{"prod", "", prod, prod, false},
+		{"dev", "prod:services", prod, prod, false},
+		{"prod", "dev:services", prod, prod, false},
+		{"prod", "prod:services", nil, prod, false},
+		{"prod", "prod:services", prod, nil, false},
+		{"prod", "prod:services", prod, prod, true},
+	} {
+		recovery, err := NewWritePolicy(tc.envs, tc.resources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := AuditPolicy{Read: tc.read, Reconcile: tc.reconcile, Recovery: recovery}
+		if slices.Contains(p.Capabilities("prod"), "audit.reconcile") != tc.want {
+			t.Errorf("unexpected capabilities for %+v", tc)
+		}
 	}
 }
 
@@ -161,7 +188,7 @@ func TestAuditAcrossReplicas(t *testing.T) {
 	if requestID == "" || sent.Load() != 1 {
 		t.Fatal(requestID, sent.Load())
 	}
-	audit := AuditPolicy{[]string{"prod"}, []string{"prod"}, policy}
+	audit := AuditPolicy{Read: []string{"prod"}, Reconcile: []string{"prod"}, Writes: policy}
 	query := func(db *store.Store, h []byte, payload string, want int) string {
 		t.Helper()
 		method, path := "GET", "?requestId="+requestID
@@ -210,7 +237,26 @@ func TestAuditAcrossReplicas(t *testing.T) {
 	if !strings.Contains(query(a, hash, "", 200), `"unresolved":true`) {
 		t.Fatal("missing stale intent")
 	}
+	policy = WritePolicy{}
+	audit.Writes = policy
+	query(a, hash, resolution, 403)
+	audit.Recovery, err = NewWritePolicy("prod", "prod:routes")
+	must(err)
+	query(a, hash, resolution, 409)
+	audit.Recovery, err = NewWritePolicy("prod", "prod:services")
+	must(err)
+	audit.Writes, err = NewWritePolicy("prod", "prod:routes")
+	must(err)
+	query(a, hash, resolution, 409)
+	audit.Writes = policy
+	query(a, other, resolution, 409)
+	for _, token := range []string{"", id} {
+		if w := send(a, "frozen", token); w.Code != 403 {
+			t.Fatalf("write freeze: got %d %s", w.Code, w.Body)
+		}
+	}
 	query(a, hash, resolution, 204)
+	query(b, hash, resolution, 409)
 	events, err := b.Audit(ctx, requestID)
 	must(err)
 	if sent.Load() != 2 || len(events) != 2 || events[0].Phase != "intent" || events[1].Phase != "reconciled" {

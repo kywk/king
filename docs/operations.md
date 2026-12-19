@@ -6,9 +6,27 @@
 
 ## 已完成的演練與停寫操作
 
-[隔離演練](../deploy/local/recovery.sh)已驗證管理資料及稽核還原、清除舊登入和預覽。正式環境仍須演練金鑰輪替、核對還原點以後的撤權與稽核、驗證前版映像相容性及復原時間。未決事件目前由 store 提供查詢及補登方法，維運入口與操作驗收見[交接 H2](development/handoff.md)。
+[隔離演練](../deploy/local/recovery.sh)已驗證管理資料及稽核還原、清除舊登入和預覽。正式環境仍須演練金鑰輪替、核對還原點以後的撤權與稽核、驗證前版映像相容性及復原時間。
 
 緊急停寫時先限制變更流量，清空 KING_WRITE_ENVIRONMENTS 並重建所有 BFF，確認直接寫入回 403。單獨清空 KING_WRITE_RESOURCES 會解除資源限制。完整設定見[部署手冊](../deploy/release/README.md)。
+
+### 停寫期間補登未決事件
+
+補登預設關閉。確認停寫後，另取得部署核准，僅在 BFF 設定核准的環境與資源並重建所有實例。以下範例只允許補登 prod 的 services，保留既有查核與結案授權。
+
+```dotenv
+KING_WRITE_ENVIRONMENTS=
+KING_AUDIT_READ_ENVIRONMENTS=prod
+KING_AUDIT_RECONCILE_ENVIRONMENTS=prod
+KING_AUDIT_RECOVERY_ENVIRONMENTS=prod
+KING_AUDIT_RECOVERY_RESOURCES=prod:services
+```
+
+兩份 RECOVERY 清單以半形逗號分隔，任一留空即關閉。資源須明列 `環境:資源`，沿用一般寫入的資源名稱（`consumers` 含其憑證）。仍開放寫入的環境只採用原寫入範圍。補登不授予上游寫入權。
+
+1. 由原操作人使用有效工作階段，在原環境與工作區呼叫 `GET {範圍}/audit-events?requestId={requestId}`。範圍為 `/api/environments/{env}`，工作區事件再接 `/workspaces/{workspaceId}`。確認 `unresolved=true`，以唯讀方式核對 Kong 現況與變更單，結果不明時保留未決，勿重送。
+2. 沿用同源與 CSRF 保護，以 JSON 呼叫 `POST {範圍}/audit-events/{requestId}/reconciliation`。例如 `{"outcome":"succeeded","reason":"gateway-verified","evidenceRef":"OPS-123"}`。依查核結果填 `succeeded` 或 `failed`，依據變更單時使用 `change-record-verified`。
+3. 回 204 後重查，確認追加結案紀錄且原事件仍在。403 請核對部署與個人權限，409 請核對本人、範圍、資源及未決狀態。完成後清空兩份 RECOVERY 清單並重建所有 BFF，確認補登、預覽及直接寫入仍受阻。復寫須另行核准。
 
 ## 上線前準備
 
