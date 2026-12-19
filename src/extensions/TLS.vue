@@ -3,6 +3,7 @@ import { KButton, KCard } from '@kong/kongponents'
 import { isCancel, isAxiosError } from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { apiService } from '@/services/apiService'
+import ResourceDetail from './resources/ResourceDetail.vue'
 import { hasCapability, saving } from './session'
 
 const labels = { certificates: 'Certificates', ca_certificates: 'CA certificates', snis: 'SNIs' }
@@ -22,6 +23,7 @@ const props = defineProps<{ globalCa?: boolean }>()
 const visible = computed(() => (Object.keys(labels) as Kind[]).filter(key => hasCapability(key + '.list')))
 const kind = ref<Kind>(props.globalCa ? 'ca_certificates' : 'certificates')
 const rows = ref<Record<Kind, Row[]>>({ certificates: [], ca_certificates: [], snis: [] })
+const detailId = ref('')
 const editing = ref<Row | null>()
 const name = ref('')
 const parent = ref('')
@@ -138,6 +140,13 @@ async function change(remove?: Row) {
         {{ labels[resource] }}
       </KButton>
     </nav>
+    <ResourceDetail
+      v-if="detailId && kind !== 'snis'"
+      :kind="kind"
+      :record-id="detailId"
+      :label="labels[kind]"
+      @close="detailId = ''"
+    />
     <p
       v-if="error"
       role="alert"
@@ -267,6 +276,14 @@ async function change(remove?: Row) {
           Tags · {{ row.tags.join(', ') }}
         </p>
         <nav>
+          <KButton
+            v-if="kind !== 'snis' && can('get')"
+            appearance="secondary"
+            :disabled="busy"
+            @click="detailId = row.id"
+          >
+            View details
+          </KButton>
           <KButton
             v-if="can('update')"
             appearance="secondary"

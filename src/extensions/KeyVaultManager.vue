@@ -2,6 +2,7 @@
 import { isCancel, isAxiosError } from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { apiService } from '@/services/apiService'
+import ResourceDetail from './resources/ResourceDetail.vue'
 import { hasCapability, saving } from './session'
 
 const labels = { keys: 'Keys', 'key-sets': 'Key Sets', vaults: 'Vaults' }
@@ -24,6 +25,7 @@ interface Page {
 const kind = ref<Kind>('keys')
 const empty = (): Record<Kind, Row[]> => ({ keys: [], 'key-sets': [], vaults: [] })
 const rows = ref(empty())
+const detailId = ref('')
 const editing = ref<Row | null>()
 const name = ref('')
 const parent = ref('')
@@ -164,6 +166,13 @@ async function change(remove?: Row) {
         {{ label }}
       </KButton>
     </nav>
+    <ResourceDetail
+      v-if="detailId"
+      :kind="kind"
+      :record-id="detailId"
+      :label="labels[kind]"
+      @close="detailId = ''"
+    />
     <p
       v-if="error"
       role="alert"
@@ -322,9 +331,17 @@ async function change(remove?: Row) {
         <p v-if="row.tags?.length">
           Tags · {{ row.tags.join(', ') }}
         </p>
-        <nav v-if="kind !== 'vaults' || row.sample">
+        <nav>
           <KButton
-            v-if="can('update')"
+            v-if="can('get')"
+            appearance="secondary"
+            :disabled="busy"
+            @click="detailId = row.id"
+          >
+            View details
+          </KButton>
+          <KButton
+            v-if="(kind !== 'vaults' || row.sample) && can('update')"
             appearance="secondary"
             :disabled="busy"
             @click="edit(row)"
@@ -332,7 +349,7 @@ async function change(remove?: Row) {
             Edit
           </KButton>
           <KButton
-            v-if="can('delete')"
+            v-if="(kind !== 'vaults' || row.sample) && can('delete')"
             appearance="danger"
             :disabled="busy"
             @click="change(row)"

@@ -183,6 +183,13 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 	path := create("a.test", first)
 	create("b.test", second)
 	send("GET", "/admin/certificates", nil, nil, 200)
+	for resource, source := range map[string]writeObject{path: first, "/ca_certificates/" + caID: root} {
+		detail := send("GET", "/admin"+resource, nil, nil, 200)
+		info, _ := detail["certificate_info"].(writeObject)
+		if info["sha256"] != tlsMetadata(source["cert"])["sha256"] {
+			t.Fatalf("wrong certificate fingerprint for %s", resource)
+		}
+	}
 	proxy := httptest.NewUnstartedServer(http.NotFoundHandler())
 	proxy.TLS = &tls.Config{GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		mu.Lock()
