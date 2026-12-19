@@ -95,7 +95,7 @@ func storeError(w http.ResponseWriter, err error) {
 	}
 }
 
-var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(?:workspaces/([0-9a-f-]{36})/)?(admin(?:/.*)?|previews|capabilities|workspaces|audit-events(?:/[A-Za-z0-9_-]{1,128}/reconciliation)?)$`)
+var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(?:workspaces/([0-9a-f-]{36})/)?(admin(?:/.*)?|governance(?:/previews)?|previews|capabilities|workspaces|audit-events(?:/[A-Za-z0-9_-]{1,128}/reconciliation)?)$`)
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-Id", oauth2.GenerateVerifier())
@@ -156,6 +156,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		m := gatewayPath.FindStringSubmatch(path)
 		if m == nil || h.Gateway == nil ||
+			m[2] != "" && strings.HasPrefix(m[3], "governance") ||
 			m[3] == "previews" && r.Method != "POST" ||
 			m[3] == "capabilities" && r.Method != "GET" {
 			fail(w, 404, "NOT_FOUND")
@@ -217,6 +218,9 @@ func (h *handler) environments(w http.ResponseWriter, r *http.Request, hash []by
 		caps := []string{}
 		if h.Gateway != nil && h.Capabilities != nil {
 			caps = append(caps, h.Capabilities(env)...)
+			if h.CanGovern != nil && h.CanGovern(r.Context(), hash, env.Slug) {
+				caps = append(caps, "king.governance")
+			}
 			slices.Sort(caps)
 			caps = slices.Compact(caps)
 		}

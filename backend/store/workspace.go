@@ -3,7 +3,8 @@ package store
 import "strings"
 
 const scopeColumns = `,e.enterprise_workspaces,coalesce((SELECT string_agg(g.scope,',' ORDER BY g.scope)
- FROM workspace_grant g WHERE g.environment_id=e.id AND g.principal_id=s.principal_id),'')`
+ FROM workspace_grant g JOIN active_grant direct USING (principal_id,environment_id)
+ WHERE g.environment_id=e.id AND g.principal_id=s.principal_id),'')`
 
 type Scope struct {
 	WorkspaceID    string `json:"workspaceId,omitempty"`

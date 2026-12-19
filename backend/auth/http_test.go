@@ -105,6 +105,9 @@ func TestSessionProtectsPreferencesAndGateway(t *testing.T) {
 	request("POST", "/api/environments/dev/capabilities", "", 404)
 	request("GET", "/api/environments/dev/capabilities", "", 204)
 	request("GET", "/api/environments/dev/audit-events", "", 204)
+	request("GET", "/api/environments/dev/governance", "", 204)
+	request("POST", "/api/environments/dev/governance/previews", "", 204)
+	request("GET", "/api/environments/dev/workspaces/11111111-1111-1111-1111-111111111111/governance", "", 404)
 	request("GET", "/api/environments/dev/workspaces/11111111-1111-1111-1111-111111111111/audit-events", "", 403)
 	origin = "https://other.test"
 	request("POST", "/api/environments/dev/previews", "", 403)
@@ -112,7 +115,7 @@ func TestSessionProtectsPreferencesAndGateway(t *testing.T) {
 	request("POST", "/api/environments/dev/previews", "", 204)
 	request("POST", "/auth/logout", "", 204)
 	request("GET", "/api/environments/dev/admin/", "", 401)
-	if calls != 3 {
+	if calls != 5 {
 		t.Fatal("unexpected gateway calls")
 	}
 }

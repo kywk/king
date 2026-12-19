@@ -79,13 +79,14 @@ export class AccessError extends Error {
   }
 }
 
-export async function request(path: string, method = 'GET', body?: string) {
+export async function request(path: string, method = 'GET', body?: string, previewId?: string) {
   const headers = new Headers()
   if (method !== 'GET') {
     if (!identity.value) {
       throw new AccessError(401)
     }
     headers.set('X-CSRF-Token', identity.value.csrfToken)
+    if (previewId) headers.set('X-King-Preview', previewId)
     if (body) {
       headers.set('Content-Type', 'application/json')
     }

@@ -1,0 +1,15 @@
+{
+  "issuer": "https://issuer.example.test",
+  "managers": ["test-sub"],
+  "targets": {
+    "dev": {
+      "baseURL": "https://dev.example.test",
+      "authType": "bearer",
+      "connectionVersion": 1,
+      "secretRef": "KING_SECRET_DEV",
+      "production": false,
+      "subjects": ["test-sub"],
+      "groups": ["dev-operators"]
+    }
+  }
+}
