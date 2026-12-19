@@ -7,7 +7,10 @@ for (const production of [false, true]) {
   test(`${slug} toggles only enabled on ${list}`, async ({ page }) => {
     const origin = process.env.KING_UI_URL ?? 'http://127.0.0.1:8080'
     const base = '/api/environments/' + slug
-    const row = { id: 'p1', name: 'cors', enabled: true, tags: ['old'], config: { origins: ['*'] }, route: production ? { id: 'r1' } : null }
+    const plugin = production
+      ? { name: 'rate-limiting', config: { policy: 'local', minute: 10, redis: { host: 'custom.invalid' } } }
+      : { name: 'cors', config: { origins: ['*'] } }
+    const row = { id: 'p1', ...plugin, enabled: true, tags: ['old'], route: production ? { id: 'r1' } : null }
     let reads = 0
     const previews: unknown[] = []
     const patches: unknown[] = []
@@ -19,7 +22,7 @@ for (const production of [false, true]) {
         case '/api/environments':
           return route.fulfill({ json: { data: [{ slug, displayName: slug, isProduction: production, capabilities: ['plugins.read', 'plugins.write', 'routes.read'] }] } })
         case base + '/admin':
-          return route.fulfill({ json: { version: '3.9.5', edition: 'community', king_write_supported: true, plugins: { available_on_server: { cors: true } } } })
+          return route.fulfill({ json: { version: '3.9.5', edition: 'community', king_write_supported: true, plugins: { available_on_server: { [plugin.name]: true } } } })
         case base + '/admin/routes/r1':
           return route.fulfill({ json: { id: 'r1', name: 'route' } })
         case base + '/admin' + list:

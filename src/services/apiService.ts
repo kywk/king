@@ -34,7 +34,18 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
       return dispatch(request)
     }
     request.headers.set('X-CSRF-Token', user.csrfToken)
-    if (resource === 'plugins' && (method === 'POST' || method === 'PATCH')) {
+    // Both official lists send whole rows. Only PluginList opts in, so a
+    // plugin editor can still PATCH enabled alongside config and tags.
+    const pluginToggle = method === 'PATCH' && refreshPluginList &&
+      /^\/(?:(?:routes|services)\/[^/]+\/)?plugins\/[^/]+$/.test(path)
+    if (pluginToggle || (method === 'PATCH' && parts[1] === 'services' && parts.length === 3)) {
+      const row = JSON.parse(request.data)
+      if (row.id === parts[parts.length - 1] && typeof row.enabled === 'boolean') {
+        request.data = JSON.stringify({ enabled: row.enabled })
+      } else if (pluginToggle) {
+        throw new Error('Invalid plugin toggle')
+      }
+    } else if (resource === 'plugins' && (method === 'POST' || method === 'PATCH')) {
       const plugin = JSON.parse(request.data)
       if (plugin?.name === 'rate-limiting') {
         omitRateLimitingDefaults(plugin.config)
@@ -64,19 +75,6 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
     }
     if (saving.value || !hasCapability(resource + '.write') || url.search || !method) {
       throw new Error('Write unavailable')
-    }
-
-    // Both official lists send whole rows. Only PluginList opts in, so a
-    // plugin editor can still PATCH enabled alongside config and tags.
-    const pluginToggle = method === 'PATCH' && refreshPluginList &&
-      /^\/(?:(?:routes|services)\/[^/]+\/)?plugins\/[^/]+$/.test(path)
-    if (pluginToggle || (method === 'PATCH' && parts[1] === 'services' && parts.length === 3)) {
-      const row = JSON.parse(request.data)
-      if (row.id === parts[parts.length - 1] && typeof row.enabled === 'boolean') {
-        request.data = JSON.stringify({ enabled: row.enabled })
-      } else if (pluginToggle) {
-        throw new Error('Invalid plugin toggle')
-      }
     }
 
     saving.value = true
