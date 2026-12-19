@@ -71,7 +71,7 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 	defer server.Close()
 	t.Setenv("KING_SECRET_TEST_WRITE", "test-only")
 	db := &writeTestDB{target: store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: server.URL, SecretRef: "KING_SECRET_TEST_WRITE"}}
-	policy, _ := NewWritePolicy("dev", "dev:consumers,dev:plugins,dev:consumer_groups")
+	policy, _ := NewWritePolicy("dev", "")
 	send := func(method, path, body string, status int, want string) {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/environments/dev/admin"+path, strings.NewReader(body))
@@ -87,6 +87,8 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
 		}
 	}
+	send("POST", path, `{"key":"hidden"}`, 403, "FORBIDDEN")
+	policy, _ = NewWritePolicy("dev", "dev:consumers,dev:plugins,dev:consumer_groups")
 	send("GET", "/consumer_groups", "", 403, "FORBIDDEN")
 	send("POST", "/consumer_groups/g/plugins", `{"name":"rate-limiting-advanced"}`, 403, "FORBIDDEN")
 	send("POST", path, `{"key":"hidden"}`, 200, `"id":`)

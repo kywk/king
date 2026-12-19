@@ -8,14 +8,16 @@
 
 BFF 預設唯讀。KING_WRITE_ENVIRONMENTS 僅填審核通過的環境 slug，半形逗號分隔且不留空白，例如 dev,uat。正式環境標記由管理庫決定，任何寫入仍要通過 Gateway 版本與資料庫模式檢查。緊急停寫先阻斷變更流量，清空此值並重建全部 BFF，驗證拒絕寫入後再開放唯讀。停寫不撤銷已完成的 Gateway 變更。
 
-`KING_WRITE_RESOURCES` 是額外限制。空白值沿用已核准環境的全部三類資源。填值時僅開放同時符合環境及資源清單的項目。無效格式會使 BFF 拒絕啟動。以下設定只准 DEV 改 Service、Route，UAT 改 Plugin。
+`KING_WRITE_RESOURCES` 未設定或留空時，已核准環境只沿用 `services`、`routes`、`plugins`。升級後新增的資源一律須逐環境明列。填值時清單會取代預設值，需保留的三類資源也要列入。無效格式會使 BFF 拒絕啟動。以下設定只准 DEV 改 Service、Route，UAT 改 Plugin。
 
 ```dotenv
 KING_WRITE_ENVIRONMENTS=dev,uat
 KING_WRITE_RESOURCES=dev:services,dev:routes,uat:plugins
 ```
 
-例如從 Service 頁建立外掛仍需要 plugins.write。沒有核准的環境即使列在資源清單也不能寫入。停寫請清空 KING_WRITE_ENVIRONMENTS，單獨清空 KING_WRITE_RESOURCES 會解除細項限制。
+例如從 Service 頁建立外掛仍需要 plugins.write。沒有核准的環境即使列在資源清單也不能寫入。停寫請清空 KING_WRITE_ENVIRONMENTS，單獨清空 KING_WRITE_RESOURCES 會恢復上述三類預設權限。
+
+核准一般 Consumer 前，請確認 `consumers` 同時涵蓋其憑證與 ACL 寫入。只核准 `plugins` 無法寫入憑證。流量管理分別核准 `upstreams` 與 `targets`。預設不開放 TLS、金鑰、Vault、Enterprise 或治理操作。
 
 KING_DEMO_ENVIRONMENTS 僅控制範例資訊頁與 GET /king-demo/info，未安裝測試外掛請留空。這個設定不安裝外掛，也不控制 /plugins 的寫入授權。
 
