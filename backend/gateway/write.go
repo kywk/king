@@ -32,13 +32,13 @@ var (
 
 type writeOperation struct {
 	method, path, kind, ref, parent, parentRef string
-	serviceID                                  string
+	createID                                   string
 	body                                       writeObject
 	submitted                                  json.RawMessage
 	preview, production                        bool
 }
 
-var writeKinds = []string{"services", "routes", "plugins"}
+var writeKinds = []string{"services", "routes", "plugins", "consumers"}
 
 type WritePolicy struct {
 	environments []string
@@ -146,7 +146,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if len(parts) >= 3 {
 		op.parent, op.parentRef = parts[0], parts[1]
 		parts = parts[2:]
-		if !(op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || op.parent == "routes" && parts[0] == "plugins") {
+		if !(op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || (op.parent == "routes" || op.parent == "consumers") && parts[0] == "plugins") {
 			return op, writeInvalid
 		}
 	}
@@ -271,6 +271,9 @@ func (p WritePolicy) Write(w http.ResponseWriter, r *http.Request, tokenHash []b
 			failure = &writeError{503, "AUDIT_UNAVAILABLE"}
 		}
 		data := writeObject{"kingCode": failure.code, "requestId": id, "message": http.StatusText(failure.status)}
+		if op.kind == "consumers" {
+			consumerError(data, failure, result.data)
+		}
 		if failure.code == "UPSTREAM_ERROR" && result.status >= 400 && result.status < 500 {
 			if code, ok := result.data["code"].(json.Number); ok {
 				data["code"] = code
@@ -331,11 +334,11 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if op.preview {
 			previewID = writePreviewID()
 		}
-		if op.kind == "services" && op.method == "POST" && op.body["name"] == nil {
+		if op.method == "POST" && (op.kind == "consumers" || op.kind == "services" && op.body["name"] == nil) {
 			if !target.IsProduction {
 				previewID = writePreviewID()
 			}
-			op.serviceID = newServiceID(previewID)
+			op.createID = newCreateID(op.kind, previewID)
 		}
 		plan, e := op.resolve(ctx, client)
 		if e != nil {
@@ -396,7 +399,7 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 	case result.status >= 400:
 		outcome = "failed"
 	case result.status == 204 && op.method != "DELETE",
-		result.status != 204 && (!writeIdentifier(result.data["id"]) || (op.ref != "" || op.serviceID != "") && result.data["id"] != plan.id), result.status == 202:
+		result.status != 204 && (!writeIdentifier(result.data["id"]) || (op.ref != "" || op.createID != "") && result.data["id"] != plan.id), result.status == 202:
 		outcome = "unknown"
 	default:
 		result.data = writeProject(op.kind, result.data)

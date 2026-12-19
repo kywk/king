@@ -37,7 +37,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
     request.headers.set('X-CSRF-Token', user.csrfToken)
     // Only list clients opt into the official whole-row toggle payload.
     const listToggle = method === 'PATCH' && refreshList &&
-      /^\/(?:services|(?:(?:routes|services)\/[^/]+\/)?plugins)\/[^/]+$/.test(path)
+      /^\/(?:services|(?:(?:routes|services|consumers)\/[^/]+\/)?plugins)\/[^/]+$/.test(path)
     if (!listToggle && resource === 'plugins' && (method === 'POST' || method === 'PATCH')) {
       const plugin = JSON.parse(request.data)
       if (plugin?.name === 'rate-limiting') {
@@ -67,7 +67,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
       }
       request.data = JSON.stringify(fields)
     }
-    if (method === 'POST' && /^\/schemas\/(services|routes|plugins)\/validate$/.test(path)) {
+    if (method === 'POST' && /^\/schemas\/(services|routes|plugins|consumers)\/validate$/.test(path)) {
       if (!mayWrite(resource.slice(0, -1))) throw new Error('Validation unavailable')
       return dispatch(request)
     }
@@ -83,7 +83,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
       }
       const row = request.data && JSON.parse(request.data)
       if (resource === 'plugins' && row?.name) {
-        const scope = row.route || parts[1] === 'routes' ? 'route' : row.service || parts[1] === 'services' ? 'service' : 'global'
+        const scope = row.consumer || parts[1] === 'consumers' ? 'consumer' : row.route || parts[1] === 'routes' ? 'route' : row.service || parts[1] === 'services' ? 'service' : 'global'
         if (!mayWritePlugin(row.name, action, scope)) throw new Error('Plugin unavailable')
       }
       if (listToggle) {

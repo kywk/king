@@ -1,6 +1,7 @@
 import type { LocationQuery } from 'vue-router'
 
 const parents = {
+  consumerId: { typeLiteral: 'consumers', redirectRouteName: 'consumer-detail-plugins' },
   serviceId: { typeLiteral: 'services', redirectRouteName: 'service-detail-plugins' },
   routeId: { typeLiteral: 'routes', redirectRouteName: 'route-detail-plugins' },
 } as const
@@ -12,7 +13,7 @@ export function parentScope(query: LocationQuery, kind: 'routes' | 'plugins') {
   if (!keys.length) return null
   const key = keys[0]
   const id = query[key]
-  if (keys.length !== 1 || (key !== 'serviceId' && key !== 'routeId') ||
+  if (keys.length !== 1 || (key !== 'serviceId' && key !== 'routeId' && key !== 'consumerId') ||
     (kind === 'routes' && key !== 'serviceId') || typeof id !== 'string' || !uuid.test(id)) {
     return false
   }

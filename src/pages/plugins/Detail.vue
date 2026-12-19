@@ -17,7 +17,7 @@
     />
   </PageHeader>
   <ParentTransfer
-    v-if="canUpdate"
+    v-if="canUpdate && !route.query.consumerId"
     :id="id"
     :key="route.fullPath"
     :plugin="pluginType"
@@ -46,7 +46,7 @@ const route = useRoute()
 
 const id = computed(() => (route.params.id as string) ?? '')
 const pluginType = computed(() => (route.params.pluginType ?? '') as string)
-const canUpdate = computed(() => !route.query.consumerId && mayWritePlugin(pluginType.value, 'update', pluginScope(route.query)))
+const canUpdate = computed(() => mayWritePlugin(pluginType.value, 'update', pluginScope(route.query)))
 const entityScope = computed(() => {
   if (route.query.serviceId && canRead('service')) {
     return { id: route.query.serviceId as string, typeLiteral: 'services' }

@@ -1,7 +1,13 @@
 <template>
   <PageHeader :title="t('entities.consumer.detail.title', { name: titleName })">
-    <KBadge>Read only</KBadge>
+    <KBadge v-if="!mayWrite('consumer')">
+      Read only
+    </KBadge>
     <HeaderBackButton entity="consumer" />
+    <HeaderEditButton
+      v-if="canOpen('consumer-edit')"
+      entity="consumer"
+    />
   </PageHeader>
   <KTabs
     :model-value="initialHash"
@@ -23,7 +29,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { canOpen } from '@/extensions/session'
+import { canOpen, mayWrite } from '@/extensions/session'
 import { useTabs } from '@/composables/useTabs'
 import { apiService } from '@/services/apiService'
 import { useRoute } from 'vue-router'
@@ -52,7 +58,7 @@ const consumerDetailConfig = computed(() => ({
 
 const onFetchSuccess = (entity: Record<string, unknown>) => {
   if (entity.id === id.value) {
-    consumer.value = { id: id.value, username: typeof entity.username === 'string' ? entity.username : id.value }
+    consumer.value = { id: id.value, username: String(entity.username || entity.custom_id || id.value) }
   }
 }
 

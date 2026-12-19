@@ -36,7 +36,7 @@ export const rootUnavailable = computed(() => manifest.value?.limitations.includ
 export const hasCapability = (id: string) => !!manifest.value?.operations.some(op => op.id === id)
 export const canRead = (entity: string) => hasCapability(entity + 's.get')
 export const mayWrite = (entity: string) => ['create', 'update', 'delete'].some(action => hasCapability(entity + 's.' + action))
-export const pluginScope = (query: Record<string, unknown>) => query.routeId ? 'route' : query.serviceId ? 'service' : 'global'
+export const pluginScope = (query: Record<string, unknown>) => query.consumerId ? 'consumer' : query.routeId ? 'route' : query.serviceId ? 'service' : 'global'
 export const mayWritePlugin = (name: string, action: string, scope: string) =>
   !!manifest.value?.operations.some(op => op.id === 'plugins.' + action && op.plugin === name && op.scopes?.includes(scope))
 export const canCreatePlugin = (scope: string) =>
@@ -51,7 +51,7 @@ export const environment = computed(() => current.value)
 export const slug = location.pathname.split('/')[1]
 export const saving = shallowRef(false)
 export const dirty = shallowRef(false)
-export const readOnly = computed(() => !['service', 'route', 'plugin'].some(mayWrite))
+export const readOnly = computed(() => !['service', 'route', 'plugin', 'consumer'].some(mayWrite))
 
 export const environmentLabel = (env: Environment) =>
   `${env.displayName}${env.displayName.toLowerCase() === env.slug ? '' : ' (' + env.slug + ')'}${env.isProduction ? ' · PRODUCTION' : ''}`
@@ -177,10 +177,8 @@ for (const entity of ['service', 'route', 'plugin', 'consumer']) {
   const resource = entity + 's'
   routes.set(entity + '-list', [resource + '.list'])
   routes.set(entity + '-detail', [resource + '.get'])
-  if (entity !== 'consumer') {
-    routes.set(entity + '-create', [resource + '.create'])
-    routes.set(entity + '-edit', [resource + '.get', resource + '.update'])
-  }
+  routes.set(entity + '-create', [resource + '.create'])
+  routes.set(entity + '-edit', [resource + '.get', resource + '.update'])
   if (entity !== 'plugin') {
     routes.set(entity + '-detail-plugins', [resource + '.get', 'plugins.list'])
   }

@@ -42,7 +42,11 @@ func TestLoginReturnScope(t *testing.T) {
 		plugin + "?redirect=https://example.org":       false,
 		plugin + "?routeId=" + id + "#x":               false,
 		"//example.org":                                false,
-		"/dev/consumers/create":                        false,
+
+		"/dev/consumers/create":                              true,
+		"/dev/consumers/" + id + "/edit":                     true,
+		"/dev/plugins/rate-limiting/create?consumerId=" + id: true,
+		"/dev/plugins/select?consumerId=" + id:               true,
 	} {
 		db := &loginStore{}
 		h := handler{db: db, seal: seal}

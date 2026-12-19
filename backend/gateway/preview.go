@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"king/backend/store"
 )
@@ -60,7 +61,7 @@ func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path str
 		if !ok || !writeIdentifier(p["name"]) {
 			return writeUpstream
 		}
-		if p["name"] == name && p["consumer"] == nil && writeRef(p, "route") == writeRef(op.body, "route") && writeRef(p, "service") == writeRef(op.body, "service") {
+		if p["name"] == name && writeRef(p, "consumer") == writeRef(op.body, "consumer") && writeRef(p, "route") == writeRef(op.body, "route") && writeRef(p, "service") == writeRef(op.body, "service") {
 			return writeConflict
 		}
 	}
@@ -83,10 +84,15 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 	}
 	from, moving := op.body["king_from_scope"]
 	delete(op.body, "king_from_scope")
-	if !op.validate(plan.before) || op.kind == "plugins" && plan.before["service"] != nil && plan.before["route"] != nil {
+	if op.kind == "consumers" {
+		if err := op.checkConsumer(ctx, c, plan); err != nil {
+			return plan, err
+		}
+	}
+	if !op.validConsumerScope(plan.before, moving) || !op.validate(plan.before) || op.kind == "plugins" && plan.before["service"] != nil && plan.before["route"] != nil {
 		return plan, writeInvalid
 	}
-	for _, k := range []string{"service", "route"} {
+	for _, k := range []string{"service", "route", "consumer"} {
 		kind := k + "s"
 		current := writeRef(plan.before, k)
 		if plan.before[k] != nil && !writeIdentifier(current) {
@@ -133,8 +139,8 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		}
 	}
 	if op.method == "POST" {
-		if op.serviceID != "" {
-			plan.id = op.serviceID
+		if op.createID != "" {
+			plan.id = op.createID
 			op.body["id"] = plan.id
 		} else {
 			plan.id, _ = op.body["name"].(string)
@@ -146,7 +152,7 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 			if err := op.pluginAbsent(ctx, c, plan.path, plan.id); err != nil {
 				return plan, err
 			}
-			for _, k := range []string{"service", "route"} {
+			for _, k := range []string{"service", "route", "consumer"} {
 				if id := writeRef(op.body, k); id != "" {
 					plan.id += ":" + k + ":" + id
 				}
@@ -188,6 +194,9 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		if schema == nil {
 			return plan, &writeError{403, "SCHEMA_UNAVAILABLE"}
 		}
+		if plan.scope["consumer"] != nil && !consumerPlugin(writePluginName(op.body, plan.before), schema) {
+			return plan, &writeError{403, "UNSUPPORTED_PLUGIN"}
+		}
 		plan.scope["schema"] = schema
 	}
 	return plan, nil
@@ -195,8 +204,8 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 
 // Derive a stable UUID from the random preview nonce without exposing the nonce.
 // Both phases check absence by this ID and Kong enforces it on POST.
-func newServiceID(nonce string) string {
-	b := sha256.Sum256([]byte("king.service.v1." + nonce))
+func newCreateID(kind, nonce string) string {
+	b := sha256.Sum256([]byte("king." + strings.TrimSuffix(kind, "s") + ".v1." + nonce))
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:16])
