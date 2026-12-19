@@ -10,6 +10,10 @@
       View documentation
     </KExternalLink>
   </PageHeader>
+  <PluginLimits
+    v-if="status === 'ready'"
+    :name="pluginType"
+  />
   <ScopeError v-if="status === 'invalid'" />
   <component
     v-if="status === 'ready'"
@@ -27,6 +31,7 @@
 <script setup lang="ts">
 import type { AxiosError } from 'axios'
 import { computed, toRefs, reactive } from 'vue'
+import PluginLimits from '@/extensions/plugins/PluginLimits.vue'
 import ScopeError from '@/extensions/ScopeError.vue'
 import { useParentScope } from '@/composables/useParentScope'
 import { useRoute, useRouter } from 'vue-router'

@@ -45,7 +45,7 @@ func manageablePlugins(obj readObject) []string {
 	plugins, _ := obj["plugins"].(readObject)
 	names := []string{}
 	for name := range writeConfigs {
-		if readPluginLoaded(plugins["available_on_server"], name) {
+		if releasedVersion(plugins["available_on_server"], name) {
 			names = append(names, name)
 		}
 	}

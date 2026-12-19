@@ -186,7 +186,7 @@ func writePluginName(body, before writeObject) string {
 
 func (op writeOperation) validate(before writeObject) bool {
 	name := writePluginName(op.body, before)
-	if op.kind == "plugins" && (writeConfigs[name] == nil || before["consumer_group"] != nil) {
+	if op.kind == "plugins" && (writeConfigs[name] == nil || !releasedSettings(name, before) || before["consumer_group"] != nil) {
 		return false
 	}
 	if op.kind == "plugins" && op.method == "POST" && !validProvisioning(name, op.body) {

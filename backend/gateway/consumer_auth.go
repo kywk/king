@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -137,6 +138,7 @@ func init() {
 				keys = append(keys, k)
 			}
 		}
+		slices.Sort(keys)
 		readConfigKeys[name] = strings.Join(keys, " ")
 	}
 }

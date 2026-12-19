@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"king/backend/store"
@@ -13,6 +14,7 @@ import (
 
 func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 	t.Setenv("KING_SECRET_TEST_CAPS", "fixture")
+	auth := map[string]string{"basic-auth": "basic-auth", "key-auth": "key-auth", "hmac-auth": "hmac-auth", "jwt": "jwt", "oauth2": "oauth2", "acl": "acls"}
 	for _, tc := range []struct {
 		name, env, version, database, role string
 		loaded, schema, writable, plugins  bool
@@ -34,10 +36,18 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 						w.WriteHeader(403)
 						return
 					}
-					fmt.Fprintf(w, `{"version":%q,"configuration":{"database":%q,"role":%q},"plugins":{"available_on_server":{"cors":%t,"key-auth":%t,"unknown":true}}}`, tc.version, tc.database, tc.role, tc.loaded, tc.loaded)
+					available := writeObject{"cors": tc.loaded, "unknown": true, "ldap-auth": true}
+					for name := range auth {
+						available[name] = tc.loaded
+						if tc.loaded && name != "key-auth" {
+							available[name] = writeObject{"version": OSSPluginVersion}
+						}
+					}
+					_ = json.NewEncoder(w).Encode(writeObject{"version": tc.version, "configuration": writeObject{"database": tc.database, "role": tc.role}, "plugins": writeObject{"available_on_server": available}})
 					return
 				}
-				if !tc.writable || !tc.loaded || (r.URL.Path != "/schemas/plugins/cors" && r.URL.Path != "/schemas/plugins/key-auth") {
+				plugin, ok := strings.CutPrefix(r.URL.Path, "/schemas/plugins/")
+				if !ok || !tc.writable || !tc.loaded || (plugin != "cors" && auth[plugin] == "") {
 					t.Errorf("unexpected probe %s", r.URL.Path)
 				}
 				if !tc.schema {
@@ -61,8 +71,28 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 			ids := map[string]bool{}
 			for _, op := range result.Operations {
 				ids[op.ID] = true
-				if op.ID == "plugins.create" && ((op.Plugin != "cors" && op.Plugin != "key-auth") || !slices.Equal(op.Scopes, []string{"global", "route", "service"})) {
+				if op.Plugin != "" {
+					if (op.Plugin != "cors" && auth[op.Plugin] == "") || !slices.Equal(op.Scopes, []string{"global", "route", "service"}) {
+						t.Fatal(op)
+					}
+					ids[op.Plugin+"/"+op.ID] = true
+				} else if kind, action, _ := strings.Cut(op.ID, "."); credentials[kind].plugin != "" && action != "list" && action != "get" && !slices.Equal(op.Scopes, []string{"consumer"}) {
 					t.Fatal(op)
+				}
+			}
+			for plugin, kind := range auth {
+				if tc.plugins && !slices.ContainsFunc(result.Plugins, func(row inventoryEntry) bool {
+					return row.Name == plugin && row.Loaded && !row.Extra && row.Fields != "" && !strings.Contains(row.Fields, "provision_key")
+				}) {
+					t.Error(plugin)
+				}
+				if ids[kind+".list"] != tc.loaded || ids[kind+".get"] != tc.loaded {
+					t.Error(kind)
+				}
+				for _, action := range []string{"create", "update", "delete"} {
+					if ids[kind+"."+action] != tc.plugins || ids[plugin+"/plugins."+action] != tc.plugins {
+						t.Error(plugin, action)
+					}
 				}
 			}
 			for _, kind := range []string{"services", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"} {
@@ -75,7 +105,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 					t.Errorf("%s = %t, want %t", id, ids[id], tc.writable)
 				}
 			}
-			if !ids["health.list"] || !ids["status.read"] || ids["key-auth.list"] != tc.loaded || ids["key-auth.get"] != tc.loaded || ids["key-auth.create"] != tc.plugins {
+			if !ids["health.list"] || !ids["status.read"] {
 				t.Fatal(result)
 			}
 			if ids["routes.create"] || ids["upstreams.update"] || ids["targets.create"] || ids["snis.delete"] || ids["king-demo.read"] || ids["plugins.create"] != tc.plugins || (tc.limitation != "" && !slices.Contains(result.Limitations, tc.limitation)) {

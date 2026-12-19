@@ -24,8 +24,9 @@ type capabilityList struct {
 		Environment string  `json:"environment"`
 		WorkspaceID *string `json:"workspaceId"`
 	} `json:"scope"`
-	Operations  []operation `json:"operations"`
-	Limitations []string    `json:"limitations"`
+	Plugins     []inventoryEntry `json:"plugins,omitempty"`
+	Operations  []operation      `json:"operations"`
+	Limitations []string         `json:"limitations"`
 }
 
 // Bind confirmations to the effective deployment policy as well as Target.Revision.
@@ -38,7 +39,7 @@ func (p WritePolicy) PreviewKey(key []byte, slug string, demo bool) []byte {
 func pluginSchema(ctx context.Context, c connector, name string) writeObject {
 	res, err := c.call(ctx, "GET", "/schemas/plugins/"+name, nil, "")
 	fields, _ := res.data["fields"].([]any)
-	if err != nil || res.status != 200 || len(fields) == 0 || res.data["name"] != nil && res.data["name"] != name {
+	if err != nil || res.status != 200 || len(fields) == 0 || !releasedSchema(name, res.data) || res.data["name"] != nil && res.data["name"] != name {
 		return nil
 	}
 	return res.data
@@ -74,6 +75,7 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	case !supportedGateway(root.data):
 		out.Limitations = append(out.Limitations, "UNSUPPORTED_GATEWAY")
 	default:
+		out.Plugins = pluginInventory(root.data, c)
 		for _, kind := range writeKinds {
 			if !p.allows(t.Slug, kind) && !(kind == "plugins" && p.allows(t.Slug, "consumers")) {
 				continue
