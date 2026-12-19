@@ -11,7 +11,7 @@ import { config } from 'config'
 const adminApiUrl = config.ADMIN_API_URL
 
 // Shared by the app and the official entities-shared injection point.
-export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPluginList?: () => void) {
+export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList?: () => void) {
   const client = axios.create({ timeout: 30000, ...options })
   const dispatch = axios.getAdapter(client.defaults.adapter)
   client.defaults.adapter = async (request) => {
@@ -35,11 +35,10 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
       return dispatch(request)
     }
     request.headers.set('X-CSRF-Token', user.csrfToken)
-    // Both official lists send whole rows. Only PluginList opts in, so a
-    // plugin editor can still PATCH enabled alongside config and tags.
-    const pluginToggle = method === 'PATCH' && refreshPluginList &&
-      /^\/(?:(?:routes|services)\/[^/]+\/)?plugins\/[^/]+$/.test(path)
-    if (!pluginToggle && resource === 'plugins' && (method === 'POST' || method === 'PATCH')) {
+    // Only list clients opt into the official whole-row toggle payload.
+    const listToggle = method === 'PATCH' && refreshList &&
+      /^\/(?:services|(?:(?:routes|services)\/[^/]+\/)?plugins)\/[^/]+$/.test(path)
+    if (!listToggle && resource === 'plugins' && (method === 'POST' || method === 'PATCH')) {
       const plugin = JSON.parse(request.data)
       if (plugin?.name === 'rate-limiting') {
         omitRateLimitingDefaults(plugin.config)
@@ -48,21 +47,25 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
     }
     // The official URL tab sends a shorthand plus the previous port field.
     // Validate, preview and commit the same explicit Gateway entity.
-    if (method === 'POST' && ['/services', '/schemas/services/validate'].includes(path)) {
+    if ((method === 'POST' && ['/services', '/schemas/services/validate'].includes(path)) ||
+        (method === 'PATCH' && /^\/services\/[^/]+$/.test(path) && !listToggle)) {
       const fields = JSON.parse(request.data)
-      if (fields.url) {
+      if (Array.isArray(fields.ca_certificates)) {
+        fields.ca_certificates = fields.ca_certificates.map((id: string) => id.trim())
+      }
+      if (method === 'POST' && fields.url) {
         const upstream = new URL(fields.url)
         if (upstream.username || upstream.password || upstream.search || upstream.hash ||
-            !['http:', 'https:'].includes(upstream.protocol)) {
-          throw new Error('Use an HTTP or HTTPS service URL without credentials, query or fragment')
+            !['http:', 'https:', 'ws:', 'wss:'].includes(upstream.protocol)) {
+          throw new Error('Use an HTTP(S) or WebSocket service URL without credentials, query or fragment')
         }
         fields.host = upstream.hostname
         fields.protocol = upstream.protocol.slice(0, -1)
-        fields.port = Number(upstream.port || (upstream.protocol === 'https:' ? 443 : 80))
+        fields.port = Number(upstream.port || (['https:', 'wss:'].includes(upstream.protocol) ? 443 : 80))
         fields.path = upstream.pathname === '/' ? null : upstream.pathname
         delete fields.url
-        request.data = JSON.stringify(fields)
       }
+      request.data = JSON.stringify(fields)
     }
     if (method === 'POST' && /^\/schemas\/(services|routes|plugins)\/validate$/.test(path)) {
       if (!mayWrite(resource.slice(0, -1))) throw new Error('Validation unavailable')
@@ -83,11 +86,11 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
         const scope = row.route || parts[1] === 'routes' ? 'route' : row.service || parts[1] === 'services' ? 'service' : 'global'
         if (!mayWritePlugin(row.name, action, scope)) throw new Error('Plugin unavailable')
       }
-      if (pluginToggle || (method === 'PATCH' && parts[1] === 'services' && parts.length === 3)) {
+      if (listToggle) {
         if (row?.id === parts[parts.length - 1] && typeof row.enabled === 'boolean') {
           request.data = JSON.stringify({ enabled: row.enabled })
-        } else if (pluginToggle) {
-          throw new Error('Invalid plugin toggle')
+        } else {
+          throw new Error('Invalid list toggle')
         }
       }
       if (target.isProduction) {
@@ -115,7 +118,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
         throw err
       }
     } catch (error) {
-      if (pluginToggle) refreshPluginList()
+      if (listToggle) refreshList()
       throw error
     } finally {
       saving.value = false

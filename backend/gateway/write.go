@@ -32,6 +32,7 @@ var (
 
 type writeOperation struct {
 	method, path, kind, ref, parent, parentRef string
+	serviceID                                  string
 	body                                       writeObject
 	submitted                                  json.RawMessage
 	preview, production                        bool
@@ -326,6 +327,16 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if root.status != http.StatusOK || !supportedGateway(root.data) {
 			return &writeError{http.StatusForbidden, "UNSUPPORTED_GATEWAY"}
 		}
+		previewID := r.Header.Get("X-King-Preview")
+		if op.preview {
+			previewID = writePreviewID()
+		}
+		if op.kind == "services" && op.method == "POST" && op.body["name"] == nil {
+			if !target.IsProduction {
+				previewID = writePreviewID()
+			}
+			op.serviceID = newServiceID(previewID)
+		}
 		plan, e := op.resolve(ctx, client)
 		if e != nil {
 			return e
@@ -339,10 +350,6 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision}
 		var proof *store.Proof
 		if target.IsProduction {
-			previewID := r.Header.Get("X-King-Preview")
-			if op.preview {
-				previewID = writePreviewID()
-			}
 			proof = plan.proof(key, previewID, auth, op, client.secret)
 			if op.preview {
 				expiry, e := db.SavePreview(ctx, auth, *proof)
@@ -381,7 +388,7 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 	case result.status >= 400:
 		outcome = "failed"
 	case result.status == 204 && op.method != "DELETE",
-		result.status != 204 && (!writeIdentifier(result.data["id"]) || op.ref != "" && result.data["id"] != plan.id), result.status == 202:
+		result.status != 204 && (!writeIdentifier(result.data["id"]) || (op.ref != "" || op.serviceID != "") && result.data["id"] != plan.id), result.status == 202:
 		outcome = "unknown"
 	default:
 		result.data = writeProject(op.kind, result.data)
