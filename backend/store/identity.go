@@ -64,7 +64,7 @@ func (s *Store) Session(ctx context.Context, tokenHash []byte) (Session, error) 
 	err := s.db.QueryRow(ctx, `UPDATE session s SET last_seen=clock_timestamp()
  FROM principal p LEFT JOIN preference pref ON pref.principal_id=p.id
  WHERE s.principal_id=p.id AND s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
- AND EXISTS(SELECT FROM active_grant WHERE principal_id=p.id)
+ AND EXISTS(SELECT FROM session_grant WHERE session_id=s.id)
  RETURNING s.id,p.id,p.display_name,s.csrf_secret_ref,coalesce(pref.page_size,25),s.expires_at`, tokenHash).Scan(&v.ID, &v.PrincipalID, &v.DisplayName, &v.CSRFSecretRef, &v.PageSize, &v.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrUnauthorized
@@ -87,7 +87,7 @@ func (s *Store) Logout(ctx context.Context, tokenHash []byte) error {
 	})
 }
 
-const accessFrom = ` FROM session s JOIN active_grant a ON a.principal_id=s.principal_id
+const accessFrom = ` FROM session s JOIN session_grant a ON a.session_id=s.id
  JOIN environment e ON e.id=a.environment_id
  WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() `
 

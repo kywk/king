@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
+import GovernancePanel from './GovernancePanel.vue'
 import AuditEvents from './AuditEvents.vue'
 import { KButton } from '@kong/kongponents'
 import { AccessError, dirty, readOnly, rootUnavailable, saving, environment, environmentLabel, environments, hasCapability, logout, pageSizes, savePageSize, session } from './session'
@@ -108,6 +109,7 @@ function changeSize(event: Event) {
         {{ row.name }}
       </option>
     </select>
+    <GovernancePanel v-if="environment?.capabilities.includes('king.governance')" />
     <AuditEvents v-if="!entrance || hasCapability('workspaces.list') || hasCapability('ca_certificates.list')" />
     <span
       v-if="rootUnavailable"
