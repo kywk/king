@@ -72,7 +72,7 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 	if op.ref != "" {
 		res, err := c.lookup(ctx, op.kind, op.ref, false)
 		if err != nil {
-			if e, ok := err.(*writeError); ok && e.status == 404 && !op.preview && op.production {
+			if e, ok := err.(*writeError); ok && e.status == 404 && !op.preview && op.requirePreview {
 				return plan, writeConflict
 			}
 			return plan, err
@@ -85,6 +85,11 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 	delete(op.body, "king_from_scope")
 	if !op.validate(plan.before) || op.kind == "plugins" && plan.before["service"] != nil && plan.before["route"] != nil {
 		return plan, writeInvalid
+	}
+	if tlsKind(op.kind) {
+		if err := op.resolveTLS(ctx, c, &plan); err != nil {
+			return plan, err
+		}
 	}
 	for _, k := range []string{"service", "route"} {
 		kind := k + "s"
@@ -133,8 +138,8 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		}
 	}
 	if op.method == "POST" {
-		if op.serviceID != "" {
-			plan.id = op.serviceID
+		if op.generatedID != "" {
+			plan.id = op.generatedID
 			op.body["id"] = plan.id
 		} else {
 			plan.id, _ = op.body["name"].(string)
@@ -274,6 +279,12 @@ func (p writePlan) diff(op writeOperation) []writeObject {
 }
 
 func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
+	if tlsKind(op.kind) && k == "cert" {
+		return tlsMetadata(v)
+	}
+	if k == "key" {
+		return "[REDACTED]"
+	}
 	check := writeFields[op.kind][k]
 	if k == "id" {
 		check = writeIdentifier

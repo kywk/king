@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import WriteConfirmation from './WriteConfirmation.vue'
 
 export interface Preview {
+  tlsImpact?: { certificate?: unknown, references?: string[], blocked?: boolean }
   previewId: string
   expiresAt: string
   deleteTarget?: string

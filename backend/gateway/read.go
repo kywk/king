@@ -61,7 +61,7 @@ func matchRead(method, path string) (readOperation, bool) {
 		return op, false
 	}
 	op.list = len(parts)%2 == 1
-	return op, op.resource == "consumers" || op.resource == "services" || op.resource == "routes" || op.resource == "plugins"
+	return op, tlsKind(op.resource) || op.resource == "consumers" || op.resource == "services" || op.resource == "routes" || op.resource == "plugins"
 }
 
 func validReadOffset(s string) bool {

@@ -19,9 +19,10 @@ type Proof struct {
 }
 
 type Write struct {
-	TokenHash []byte
-	Slug      string
-	Revision  int64
+	TokenHash      []byte
+	Slug           string
+	Revision       int64
+	RequirePreview bool
 }
 
 type authorization struct {
@@ -50,7 +51,7 @@ func (s *Store) SavePreview(ctx context.Context, w Write, p Proof) (time.Time, e
 		if err != nil {
 			return err
 		}
-		if !a.production {
+		if !a.production && !w.RequirePreview {
 			return ErrConflict
 		}
 		return tx.QueryRow(ctx, `INSERT INTO preview(id_hash,session_id,environment_id,revision,key_version,request_mac,before_mac)
@@ -68,7 +69,7 @@ func (s *Store) BeginWrite(ctx context.Context, w Write, p *Proof, i Intent) err
 		if err != nil {
 			return err
 		}
-		if a.production != (p != nil) {
+		if (a.production || w.RequirePreview) != (p != nil) {
 			return ErrConflict
 		}
 		if p != nil {

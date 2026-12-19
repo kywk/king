@@ -117,7 +117,7 @@ func TestManagementLifecycle(t *testing.T) {
 	}
 	target, err := s.Target(ctx, a, "prod")
 	must(err)
-	w := Write{a, "prod", target.Revision}
+	w := Write{TokenHash: a, Slug: "prod", Revision: target.Revision}
 	p := Proof{a, b, a, "v1"}
 	_, err = s.SavePreview(ctx, w, p)
 	must(err)
