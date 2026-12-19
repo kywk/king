@@ -88,7 +88,7 @@ func mac(key []byte, purpose, value string) []byte {
 
 const loginCookie = "__Host-king_login"
 
-var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|tls|status|king-demo/info)?$`)
+var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:upstreams(?:/[a-zA-Z0-9_-]+(?:/targets|/edit)?)?|(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|tls|status|king-demo/info)?$`)
 
 var parentQuery = regexp.MustCompile(`^(serviceId|routeId)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 var pluginForm = regexp.MustCompile(`^plugins/(select|[a-zA-Z0-9_-]+/(create|[a-zA-Z0-9_-]+/edit))$`)

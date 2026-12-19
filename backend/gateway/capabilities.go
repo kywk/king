@@ -59,10 +59,10 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	}
 	out := capabilityList{Limitations: []string{}}
 	out.Scope.Environment = t.Slug
-	for _, kind := range []string{"services", "routes", "plugins", "consumers", "certificates", "ca_certificates", "snis"} {
+	for _, kind := range []string{"services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis"} {
 		out.Operations = append(out.Operations, operation{ID: kind + ".list"}, operation{ID: kind + ".get"})
 	}
-	out.Operations = append(out.Operations, operation{ID: "status.read"})
+	out.Operations = append(out.Operations, operation{ID: "status.read"}, operation{ID: "health.list"})
 	if demo {
 		out.Operations = append(out.Operations, operation{ID: "king-demo.read"})
 	}
@@ -81,6 +81,9 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 				for _, action := range []string{"create", "update", "delete"} {
 					out.Operations = append(out.Operations, operation{ID: kind + "." + action, Plugin: name, Scopes: scopes})
 				}
+			}
+			if trafficKind(kind) && !out.trafficCapabilities(ctx, c, kind) {
+				continue
 			}
 			if kind != "plugins" {
 				add("")

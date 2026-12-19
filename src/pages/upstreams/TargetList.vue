@@ -1,5 +1,31 @@
 <template>
+  <section
+    v-if="hasCapability('health.list')"
+    class="health"
+  >
+    <KButton
+      appearance="secondary"
+      :disabled="loading"
+      @click="refresh"
+    >
+      Refresh health
+    </KButton>
+    <span
+      v-if="failed"
+      role="alert"
+    >Health unavailable</span>
+    <span
+      v-for="row in rows"
+      :key="row.id"
+    >
+      {{ row.target }}
+      <KBadge :appearance="row.health === 'HEALTHY' ? 'success' : row.health === 'UNHEALTHY' ? 'danger' : 'neutral'">
+        {{ row.health || 'Unknown' }}
+      </KBadge>
+    </span>
+  </section>
   <TargetsList
+    :key="revision"
     :cache-identifier="cacheIdentifier"
     :config="targetListConfig"
     :can-create="canCreate"
@@ -11,26 +37,20 @@
     @create:target="onCreateSuccess"
     @update:target="onUpdateSuccess"
     @delete:success="onDeleteSuccess"
-    @health-actions:healthy="makeHealthyAction"
-    @health-actions:unhealthy="makeUnhealthyAction"
+    @health-actions:healthy="mark($event, 'healthy')"
+    @health-actions:unhealthy="mark($event, 'unhealthy')"
   />
 </template>
 
 <script setup lang="ts">
 import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useI18n } from '@/composables/useI18n'
-import { useListGeneralConfig } from '@/composables/useListGeneralConfig'
+import { tableKey, useListGeneralConfig } from '@/composables/useListGeneralConfig'
 import { useToaster } from '@/composables/useToaster'
-import { apiService } from '@/services/apiService'
-import { useInfoStore } from '@/stores/info'
+import { hasCapability } from '@/extensions/session'
+import { useTargetHealth } from '@/extensions/useTargetHealth'
 import { TargetsList, type EntityRow } from '@kong-ui-public/entities-upstreams-targets'
-import type { AxiosError, AxiosResponse } from 'axios'
-import { storeToRefs } from 'pinia'
-import {
-  computed,
-  onBeforeMount,
-  reactive, ref,
-} from 'vue'
+import { computed, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 
 defineOptions({
@@ -40,82 +60,27 @@ defineOptions({
 const route = useRoute()
 const toaster = useToaster()
 const { t } = useI18n()
-const infoStore = useInfoStore()
+const upstreamId = computed(() => route.params.id as string)
+const cacheIdentifier = computed(() => tableKey('targets', upstreamId.value))
+const { rows, revision, loading, failed, refresh, canMark, mark } = useTargetHealth(upstreamId)
 
-const { isHybridMode } = storeToRefs(infoStore)
-
-
-const upstream = ref<any>()
-
-const upstreamId = computed(() => (route.params.id as string) ?? '')
-const cacheIdentifier = computed(() => `targets-${upstreamId.value}`)
-
-/**
- * Check whether this target's parent upstream is using healthchecks.
- *
- * Conditions here refer to:
- * https://github.com/Kong/kong-ee/blob/21cd7e3b609717d82302684ad3e75582707754c4/kong/runloop/balancer/healthcheckers.lua#L233-L243
- *
- * @returns {boolean}
- * - `true` if using healthchecks or unknown (insufficient permission to the upstream)
- * - `false` if not using
- */
-const isUpstreamUsingHealthchecks = computed(() => {
-  if (upstream.value === undefined) {
-    // Returning `true` here because we do not know if the parent upstream is using
-    // healthchecks due to insufficient permission
-    return true
-  }
-
-  const active = upstream.value.healthchecks?.active
-  const passive = upstream.value.healthchecks?.passive
-
-  return (
-    (active?.healthy?.interval ?? 0) !== 0 ||
-    (active?.unhealthy?.interval ?? 0) !== 0 ||
-    (passive?.unhealthy?.tcp_failures ?? 0) !== 0 ||
-    (passive?.unhealthy?.timeouts ?? 0) !== 0 ||
-    (passive?.unhealthy?.http_failures ?? 0) !== 0
-  )
-})
-
-onBeforeMount(async () => {
-  try {
-    const response: AxiosResponse = await apiService.findRecord('upstreams', upstreamId.value)
-
-    upstream.value = response.data
-  } catch (err) {
-    console.warn(err)
-  }
-})
-
-const canCreate = async () => true
-
-const canDelete = async () => true
-
-const canEdit = async () => true
-
-const canRetrieve = async () => true
-
-const canMarkHealthyUnhealthy = computed(
-  () => (
-    (a, b) => async () => a && b
-  )(
-    !isHybridMode.value, isUpstreamUsingHealthchecks.value,
-  ),
-)
+const canCreate = async () => hasCapability('targets.create')
+const canDelete = async () => hasCapability('targets.delete')
+const canEdit = async () => hasCapability('targets.update')
+const canRetrieve = async () => hasCapability('targets.get')
 
 const targetListConfig = reactive({
   ...useListGeneralConfig(),
-  upstreamId: upstreamId.value,
+  upstreamId,
   disableSorting: true, // TODO: Admin API does not support sorting targets yet
-  canMarkHealthy: canMarkHealthyUnhealthy,
-  canMarkUnhealthy: canMarkHealthyUnhealthy,
+  canMarkHealthy: (row: EntityRow) => canMark(row, 'healthy'),
+  canMarkUnhealthy: (row: EntityRow) => canMark(row, 'unhealthy'),
 })
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()
 
 const onCreateSuccess = (entity: EntityRow) => {
+  refresh()
   toaster.open({
     appearance: 'success',
     message: t('entities.target.created', {
@@ -125,6 +90,7 @@ const onCreateSuccess = (entity: EntityRow) => {
 }
 
 const onUpdateSuccess = (entity: EntityRow) => {
+  refresh()
   toaster.open({
     appearance: 'success',
     message: t('entities.target.updated', {
@@ -134,6 +100,7 @@ const onUpdateSuccess = (entity: EntityRow) => {
 }
 
 const onDeleteSuccess = (entity: EntityRow) => {
+  refresh()
   toaster.open({
     appearance: 'success',
     message: t('entities.target.deleted', {
@@ -141,52 +108,14 @@ const onDeleteSuccess = (entity: EntityRow) => {
     }),
   })
 }
-
-const makeHealthyAction = async (item: EntityRow) => {
-  try {
-    const response: AxiosResponse = await apiService.put(`upstreams/${upstreamId.value}/targets/${item.id}/healthy`)
-    if (response.status === 204) {
-      toaster.open({
-        appearance: 'success',
-        message: t('entities.target.marked.as.healthy'),
-      })
-    } else {
-      toaster.open({
-        appearance: 'danger',
-        message: t('global.error'),
-      })
-    }
-  } catch (err) {
-    const { response, message } = err as AxiosError<{ message: string }>
-
-    toaster.open({
-      appearance: 'danger',
-      message: response?.data?.message ?? message ?? t('global.error'),
-    })
-  }
-}
-
-const makeUnhealthyAction = async (item: EntityRow) => {
-  try {
-    const response: AxiosResponse = await apiService.put(`upstreams/${upstreamId.value}/targets/${item.id}/unhealthy`)
-    if (response.status === 204) {
-      toaster.open({
-        appearance: 'success',
-        message: t('entities.target.marked.as.unhealthy'),
-      })
-    } else {
-      toaster.open({
-        appearance: 'danger',
-        message: t('global.error'),
-      })
-    }
-  } catch (err) {
-    const { response, message } = err as AxiosError<{ message: string }>
-
-    toaster.open({
-      appearance: 'danger',
-      message: response?.data?.message ?? message ?? t('global.error'),
-    })
-  }
-}
 </script>
+
+<style scoped lang="scss">
+.health {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: $kui-space-50;
+  margin-bottom: $kui-space-60;
+}
+</style>

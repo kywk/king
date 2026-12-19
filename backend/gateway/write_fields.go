@@ -112,6 +112,7 @@ var writeFields = map[string]writeSchema{
 	"certificates":    tlsCertificateFields,
 	"ca_certificates": tlsCAFields,
 	"snis":            tlsSNIFields,
+	"upstreams":       upstreamFields, "targets": targetFields,
 	"services": {
 		"name": writeNullable(writeIdentifier), "enabled": writeBool, "tags": writeNullable(writeStrings),
 		"host": func(v any) bool { return writeString(v) && v != "" && !strings.ContainsAny(v.(string), "@/?# ") },
@@ -208,6 +209,9 @@ func (op writeOperation) validate(before writeObject) bool {
 	}
 	if tlsKind(op.kind) {
 		return op.validTLS()
+	}
+	if op.kind == "targets" {
+		return op.method != "POST" || op.body["target"] != nil
 	}
 	if op.kind == "services" {
 		return op.method != "POST" || op.body["host"] != nil

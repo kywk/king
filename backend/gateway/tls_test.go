@@ -57,6 +57,10 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		path := r.URL.Path
+		if path == "/schemas/upstreams" {
+			fmt.Fprint(w, `{"fields":[{"name":{}}]}`)
+			return
+		}
 		if path == "/" {
 			fmt.Fprint(w, `{"version":"3.9.5","configuration":{"database":"postgres"}}`)
 			return
@@ -74,6 +78,9 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 		if r.Method == "POST" {
 			var obj writeObject
 			json.NewDecoder(r.Body).Decode(&obj)
+			if obj["id"] == nil {
+				obj["id"] = obj["name"]
+			}
 			path += "/" + obj["id"].(string)
 			entities[path] = obj
 		}
@@ -101,7 +108,7 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 	t.Setenv("KING_SECRET_TLS_TEST", "test-only")
 	target := store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: admin.URL, SecretRef: "KING_SECRET_TLS_TEST"}
 	db := &writeTestDB{target: target}
-	policy, err := NewWritePolicy("dev", "dev:certificates,dev:ca_certificates,dev:snis")
+	policy, err := NewWritePolicy("dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,9 +154,9 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 			if impact["blocked"] != true {
 				t.Fatal("delete preview should block")
 			}
-			want := []string{"services/svc"}
+			want := []string{"services/", " svc"}
 			if strings.HasPrefix(path, "/certificates/") {
-				want = append(want, "snis/", "upstreams/pool")
+				want = append(want, "snis/", "upstreams/", " pool")
 			}
 			for _, ref := range want {
 				if !strings.Contains(fmt.Sprint(impact["references"]), ref) {
@@ -160,6 +167,11 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 		return send(method, "/admin"+path, body, proof, status)
 	}
 	root := issue("")
+	send("POST", "/previews", writeObject{"method": "POST", "path": "/ca_certificates", "body": root}, nil, 403)
+	policy, err = NewWritePolicy("dev", "dev:certificates,dev:ca_certificates,dev:snis,dev:services,dev:upstreams")
+	if err != nil {
+		t.Fatal(err)
+	}
 	caID := change("POST", "/ca_certificates", root, 200)["id"].(string)
 	first, second := issue("a.test"), issue("b.test")
 	send("POST", "/admin/certificates", first, nil, 428)
@@ -215,16 +227,24 @@ func TestTLSPreviewRotationAndReferences(t *testing.T) {
 	handshake("a.test", first)
 	rotated := issue("a.test")
 	change("PATCH", path, rotated, 200)
-	mu.Lock()
 	client := writeObject{"id": strings.TrimPrefix(path, "/certificates/")}
-	entities["/services/svc"] = writeObject{"id": "svc", "client_certificate": client, "ca_certificates": []string{caID}}
-	entities["/upstreams/pool"] = writeObject{"id": "pool", "client_certificate": client}
-	mu.Unlock()
+	service := send("POST", "/admin/services", writeObject{"name": "svc", "protocol": "https", "host": "pool", "client_certificate": client, "ca_certificates": []string{caID}}, nil, 200)
+	pool := send("POST", "/admin/upstreams", writeObject{"name": "pool", "client_certificate": client, "healthchecks": writeObject{}}, nil, 200)
+	for kind, row := range map[string]writeObject{"services": service, "upstreams": pool} {
+		url := "/admin/" + kind + "/" + row["id"].(string)
+		send("PATCH", url, writeObject{"client_certificate": writeObject{"id": client["id"], "key": "hidden"}}, nil, 400)
+		send("PATCH", url, writeObject{"client_certificate": writeObject{"id": "00000000-0000-4000-8000-000000000001"}}, nil, 404)
+		send("PATCH", url, writeObject{"tags": []string{"keep"}}, nil, 200)
+		got := send("GET", url, nil, nil, 200)
+		if writeRef(got, "client_certificate") != client["id"] || got["king_read_only"] == true {
+			t.Fatalf("lost %s certificate reference", kind)
+		}
+	}
 	change("DELETE", path, nil, 409)
 	change("DELETE", "/ca_certificates/"+caID, nil, 409)
-	mu.Lock()
-	delete(entities, "/services/svc")
-	mu.Unlock()
+	// Discard the blocked preview in the single-slot test store.
+	db.saved = nil
+	send("DELETE", "/admin/services/"+service["id"].(string), nil, nil, 204)
 	handshake("a.test", rotated)
 	handshake("b.test", second)
 	change("DELETE", "/ca_certificates/"+caID, nil, 204)

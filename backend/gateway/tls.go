@@ -253,3 +253,34 @@ func (c connector) visitTLSReferences(ctx context.Context, kind string, visit fu
 		path = "/" + kind + "?size=100&offset=" + url.QueryEscape(cursor)
 	}
 }
+
+// Bind submitted references to the certificate fingerprints in the preview proof.
+func (op writeOperation) resolveClientTLS(ctx context.Context, c connector, p *writePlan) error {
+	check := func(kind, id string) error {
+		if !writeIdentifier(id) {
+			return writeInvalid
+		}
+		res, err := c.lookup(ctx, kind, id, false)
+		if err != nil {
+			return err
+		}
+		leaf := tlsLeaf(res.data["cert"])
+		if res.data["id"] != id || !validNow(leaf) || kind == "ca_certificates" && !leaf.IsCA {
+			return writeInvalid
+		}
+		p.scope[kind+"/"+id] = tlsMetadata(res.data["cert"])
+		return nil
+	}
+	if id := writeRef(op.body, "client_certificate"); id != "" {
+		if err := check("certificates", id); err != nil {
+			return err
+		}
+	}
+	ids, _ := op.body["ca_certificates"].([]any)
+	for _, v := range ids {
+		if err := check("ca_certificates", v.(string)); err != nil {
+			return err
+		}
+	}
+	return nil
+}

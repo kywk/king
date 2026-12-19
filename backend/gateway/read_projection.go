@@ -126,6 +126,9 @@ func readEntity(resource string, obj readObject) readObject {
 	if tlsKind(resource) {
 		return tlsProject(resource, obj)
 	}
+	if trafficKind(resource) || resource == "health" {
+		return trafficEntity(resource, obj)
+	}
 	out := readFields(obj, readEntityKeys[resource])
 	for _, key := range []string{"service", "route", "consumer", "client_certificate"} {
 		if ref, ok := out[key].(readObject); ok {

@@ -41,13 +41,17 @@ func matchRead(method, path string) (readOperation, bool) {
 	if len(parts) == 3 && parts[0] == "schemas" {
 		if parts[2] == "validate" && method == "POST" {
 			op.validate = true
-			return op, parts[1] == "services" || parts[1] == "routes" || parts[1] == "plugins"
+			op.resource = parts[1]
+			return op, trafficKind(parts[1]) || parts[1] == "services" || parts[1] == "routes" || parts[1] == "plugins"
 		}
 		op.plugin = parts[2]
 		return op, method == "GET" && parts[1] == "plugins"
 	}
 	if method != "GET" {
 		return op, false
+	}
+	if parts[0] == "upstreams" {
+		return trafficRead(op, parts)
 	}
 	op.resource = parts[0]
 	if len(parts) == 3 || len(parts) == 4 {
@@ -137,6 +141,10 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		body = bytes.TrimSpace(body)
 		if err != nil || !json.Valid(body) || body[0] != '{' {
+			fail(400, "INVALID_REQUEST")
+			return
+		}
+		if trafficKind(op.resource) && !validTrafficValidation(op.resource, body) {
 			fail(400, "INVALID_REQUEST")
 			return
 		}

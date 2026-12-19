@@ -2,6 +2,7 @@
   <PageHeader :title="t('entities.upstream.detail.title', { name: titleName })">
     <HeaderBackButton entity="upstream" />
     <HeaderEditButton
+      v-if="editable && hasCapability('upstreams.update')"
       class="button-edit"
       entity="upstream"
     />
@@ -24,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasCapability } from '@/extensions/session'
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { UpstreamsConfigCard } from '@kong-ui-public/entities-upstreams-targets'
@@ -51,7 +53,8 @@ const { t } = useI18n()
 
 const id = computed(() => (route.params.id as string) ?? '')
 
-const titleName = ref<string>('')
+const titleName = ref('')
+const editable = ref(false)
 
 const upstreamDetailConfig = reactive({
   ...useDetailGeneralConfig(),
@@ -59,6 +62,7 @@ const upstreamDetailConfig = reactive({
 })
 
 const onFetchSuccess = (entity) => {
+  editable.value = !entity.king_read_only
   titleName.value = entity.name ?? entity.id
 }
 </script>
