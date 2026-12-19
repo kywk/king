@@ -177,6 +177,9 @@ func (op writeOperation) resolveTLS(ctx context.Context, c connector, p *writePl
 	if op.method == "POST" {
 		return nil
 	}
+	if c.enterprise && op.kind == "ca_certificates" {
+		return c.globalCAReferences(ctx, p)
+	}
 	kinds := []string{"services"}
 	if op.kind == "certificates" {
 		kinds = append(kinds, "upstreams", "snis")
@@ -263,7 +266,11 @@ func (op writeOperation) resolveClientTLS(ctx context.Context, c connector, p *w
 		if !writeIdentifier(id) {
 			return writeInvalid
 		}
-		res, err := c.lookup(ctx, kind, id, false)
+		lookup := c
+		if kind == "ca_certificates" && c.globalCA {
+			lookup.workspace = ""
+		}
+		res, err := lookup.lookup(ctx, kind, id, false)
 		if err != nil {
 			return err
 		}

@@ -74,8 +74,22 @@ func TestManagementLifecycle(t *testing.T) {
 	if s.migrate(ctx, bad) == nil {
 		t.Fatal("migration must fail")
 	}
+	prior := fstest.MapFS{}
+	for _, name := range []string{"001_management.sql", "002_connection.sql", "003_audit.sql"} {
+		path := "migrations/" + name
+		data, e := migrations.ReadFile(path)
+		must(e)
+		prior[path] = &fstest.MapFile{Data: data}
+	}
+	must(s.migrate(ctx, prior))
 	must(s.Migrate(ctx))
 	must(s.Migrate(ctx))
+	var uuidColumns int
+	must(s.db.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
+ AND table_name IN ('preview','audit_event') AND column_name='workspace_id' AND data_type='uuid'`).Scan(&uuidColumns))
+	if uuidColumns != 2 {
+		t.Fatal("workspace column types")
+	}
 	m, o := fixture()
 	_, err = s.Import(ctx, m, o)
 	must(err)
@@ -212,6 +226,7 @@ func TestManagementLifecycle(t *testing.T) {
 	if err = peer.BeginWrite(ctx, w, &unused, intent); !errors.Is(err, ErrConflict) {
 		t.Fatal("preview survived rotation", err)
 	}
+	testWorkspaceAudit(t, s, a)
 	must(s.Logout(ctx, a))
 	if _, err = s.Session(ctx, a); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)

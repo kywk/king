@@ -88,6 +88,7 @@ func mac(key []byte, purpose, value string) []byte {
 
 const loginCookie = "__Host-king_login"
 
+var workspacePage = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/workspaces/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/`)
 var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:upstreams(?:/[a-zA-Z0-9_-]+(?:/targets|/edit)?)?|(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins|/edit)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|tls|status|king-demo/info)?$`)
 
 var parentQuery = regexp.MustCompile(`^(serviceId|routeId|consumerId)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -100,6 +101,7 @@ func returnEnvironment(target string) (string, bool) {
 		return "", true
 	}
 	path, query, scoped := strings.Cut(target, "?")
+	path = workspacePage.ReplaceAllString(path, "/$1/")
 	match := uiPath.FindStringSubmatch(path)
 	if match == nil {
 		return "", false
@@ -202,8 +204,13 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	path := "/"
 	if slug, ok := returnEnvironment(l.ReturnPath); ok && slug != "" {
-		if _, err := h.db.Target(ctx, hash, slug); err == nil {
-			path = l.ReturnPath
+		if target, err := h.db.Target(ctx, hash, slug); err == nil {
+			workspace := workspacePage.FindStringSubmatch(l.ReturnPath)
+			if workspace == nil || target.Granted(workspace[2]) {
+				path = l.ReturnPath
+			} else {
+				path = "/" + slug + "/"
+			}
 		}
 	}
 	h.issueSession(w, session, expires)

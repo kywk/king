@@ -29,6 +29,11 @@ func TestAuditCursorBoundToSessionAndFilters(t *testing.T) {
 			t.Fatal(q)
 		}
 	}
+	w.WorkspaceID = "11111111-1111-1111-1111-111111111111"
+	if _, ok := auditFilter("cursor="+cursor, key, w); ok {
+		t.Fatal("workspace replay")
+	}
+	w.WorkspaceID = ""
 	w.TokenHash = []byte("b")
 	if _, ok := auditFilter("cursor="+cursor, key, w); ok {
 		t.Fatal("session replay")

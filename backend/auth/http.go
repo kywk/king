@@ -95,7 +95,7 @@ func storeError(w http.ResponseWriter, err error) {
 	}
 }
 
-var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(admin(?:/.*)?|previews|capabilities|audit-events(?:/[A-Za-z0-9_-]{1,128}/reconciliation)?)$`)
+var gatewayPath = regexp.MustCompile(`^/api/environments/([a-z][a-z0-9-]{0,62})/(?:workspaces/([0-9a-f-]{36})/)?(admin(?:/.*)?|previews|capabilities|workspaces|audit-events(?:/[A-Za-z0-9_-]{1,128}/reconciliation)?)$`)
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-Id", oauth2.GenerateVerifier())
@@ -156,14 +156,19 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		m := gatewayPath.FindStringSubmatch(path)
 		if m == nil || h.Gateway == nil ||
-			m[2] == "previews" && r.Method != "POST" ||
-			m[2] == "capabilities" && r.Method != "GET" {
+			m[3] == "previews" && r.Method != "POST" ||
+			m[3] == "capabilities" && r.Method != "GET" {
 			fail(w, 404, "NOT_FOUND")
 			return
 		}
 		target, err := h.db.Target(ctx, hash, m[1])
 		if err != nil {
 			storeError(w, err)
+			return
+		}
+		target.WorkspaceID = m[2]
+		if m[2] != "" && !target.Granted(m[2]) || m[3] == "workspaces" && (!target.Enterprise || m[2] != "" || r.Method != "GET") {
+			fail(w, 403, "FORBIDDEN")
 			return
 		}
 		h.Gateway(w, r, hash, target)

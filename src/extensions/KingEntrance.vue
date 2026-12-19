@@ -3,12 +3,13 @@ import { KButton, KCard } from '@kong/kongponents'
 import { parseQuery } from 'vue-router'
 import { parentScope } from './parentScope'
 import SessionControls from './SessionControls.vue'
+import { guiBase } from './workspaces'
 import { slug } from './session'
 
 defineProps<{ status: number }>()
 
 const path = /^[a-z][a-z0-9-]{0,62}$/.test(slug) ? location.pathname : '/'
-const page = path.slice(slug.length + 2)
+const page = path.slice(guiBase.length)
 const pluginForm = /^plugins\/(select|[^/]+\/(create|[^/]+\/edit))$/i.test(page)
 const routeForm = /^routes\/(create|[^/]+\/edit)$/i.test(page)
 const parent = pluginForm || routeForm ? parentScope(parseQuery(location.search), routeForm ? 'routes' : 'plugins') : null

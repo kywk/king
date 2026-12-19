@@ -60,11 +60,25 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	}
 	out := capabilityList{Limitations: []string{}}
 	out.Scope.Environment = t.Slug
+	out.Operations = []operation{}
+	if t.WorkspaceID != "" {
+		out.Scope.WorkspaceID = &t.WorkspaceID
+	}
+	if t.Allows("workspaces") {
+		out.Operations = append(out.Operations, operation{ID: "workspaces.list"})
+	}
 	for _, kind := range []string{"services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis", "keys", "key-sets", "vaults"} {
+		if !t.Allows(kind) {
+			continue
+		}
 		out.Operations = append(out.Operations, operation{ID: kind + ".list"}, operation{ID: kind + ".get"})
 	}
-	out.addCredentialReads(root.data)
-	out.Operations = append(out.Operations, operation{ID: "status.read"}, operation{ID: "health.list"})
+	if t.Allows("consumers") {
+		out.addCredentialReads(root.data)
+	}
+	if t.Allows("status") {
+		out.Operations = append(out.Operations, operation{ID: "status.read"}, operation{ID: "health.list"})
+	}
 	if demo {
 		out.Operations = append(out.Operations, operation{ID: "king-demo.read"})
 	}
@@ -72,12 +86,18 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	switch {
 	case err != nil || root.status != 200 || version == "":
 		out.Limitations = append(out.Limitations, "ROOT_UNAVAILABLE")
-	case !supportedGateway(root.data):
+	case !c.supports(root.data):
 		out.Limitations = append(out.Limitations, "UNSUPPORTED_GATEWAY")
 	default:
-		out.Plugins = pluginInventory(root.data, c)
+		if t.Allows("plugins") {
+			out.Plugins = pluginInventory(root.data, c)
+		}
 		for _, kind := range writeKinds {
-			if !p.allows(t.Slug, kind) && !(kind == "plugins" && p.allows(t.Slug, "consumers")) {
+			if !t.Allows(kind) || (!p.allows(t.Slug, kind) && !(kind == "plugins" && p.allows(t.Slug, "consumers"))) {
+				continue
+			}
+			if kind == "workspaces" {
+				out.Operations = append(out.Operations, operation{ID: "workspaces.create"}, operation{ID: "workspaces.delete"})
 				continue
 			}
 			add := func(name string, scopes ...string) {

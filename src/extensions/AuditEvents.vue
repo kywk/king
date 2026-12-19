@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { KButton } from '@kong/kongponents'
-import { AccessError, environment, request, session, slug } from './session'
+import { AccessError, environment, hasCapability, request, session, slug } from './session'
+import { apiBase, workspaceId } from './workspaces'
 
 interface Entry {
   requestId: string
@@ -31,7 +32,14 @@ const reason = ref('')
 const evidence = ref('')
 const error = ref('')
 const busy = ref(false)
-const base = '/api/environments/' + slug + '/audit-events'
+const base = apiBase + '/audit-events'
+function canReconcile(action: string) {
+  const kind = action.split('.')[0]
+  const caps = environment.value?.capabilities
+  return caps?.includes('audit.reconcile') && (caps.includes(kind + '.write') ||
+    ['create', 'update', 'delete'].some(op => hasCapability(kind + '.' + op)))
+}
+
 const localTime = (value: string) => new Date(value).toLocaleString()
 
 function select(target = '') {
@@ -98,6 +106,9 @@ function open() {
     >
       <header>
         <h2>My audit events · {{ slug }} · {{ session?.displayName }}</h2>
+        <p v-if="environment?.enterpriseWorkspaces">
+          Workspace · {{ workspaceId || 'Global' }}
+        </p>
         <KButton
           appearance="secondary"
           size="small"
@@ -155,7 +166,7 @@ function open() {
         <div v-if="entry.reconciled">
           Reconciled · {{ entry.reconciled }} · {{ entry.reason }} · {{ entry.evidenceRef }} · {{ entry.reconciledAt && localTime(entry.reconciledAt) }}
         </div>
-        <template v-if="entry.unresolved && environment?.capabilities.includes('audit.reconcile') && environment.capabilities.includes(entry.action.split('.')[0] + '.write')">
+        <template v-if="entry.unresolved && canReconcile(entry.action)">
           <KButton
             v-if="selected !== entry.requestId"
             size="small"

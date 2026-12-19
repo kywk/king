@@ -115,7 +115,7 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 	fail := func(status int, code string) {
 		writeReadError(w, status, code, nil)
 	}
-	prefix := "/api/environments/" + target.Slug + "/admin"
+	prefix := target.Prefix() + "/admin"
 	path, found := strings.CutPrefix(r.URL.Path, prefix)
 	if !found || !readSlug.MatchString(target.Slug) || (path != "" && !strings.HasPrefix(path, "/")) ||
 		r.URL.IsAbs() || r.URL.Host != "" || r.URL.EscapedPath() != r.URL.Path ||
@@ -127,6 +127,10 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		path = "/"
 	}
 	op, allowed := matchRead(r.Method, path)
+	if !target.Allows(op.resource) {
+		fail(403, "FORBIDDEN")
+		return
+	}
 	if !allowed {
 		fail(404, "NOT_FOUND")
 		return
@@ -244,7 +248,7 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		w.WriteHeader(status)
 		return
 	}
-	result := op.project(obj, client.base, prefix)
+	result := op.project(obj, client.endpoint(op.path), prefix)
 	if result == nil || !readSafe(result, client.secret, client.origin) {
 		fail(502, "UPSTREAM_ERROR")
 		return

@@ -47,6 +47,9 @@ func writeRef(obj writeObject, k string) string {
 }
 
 func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, error) {
+	if op.kind == "workspaces" {
+		return op.workspacePlan(ctx, c)
+	}
 	if trafficKind(op.kind) {
 		return op.trafficPlan(ctx, c)
 	}

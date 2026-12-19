@@ -2,7 +2,16 @@
 import { onUnmounted, ref } from 'vue'
 import AuditEvents from './AuditEvents.vue'
 import { KButton } from '@kong/kongponents'
-import { AccessError, dirty, readOnly, rootUnavailable, saving, environment, environmentLabel, environments, logout, pageSizes, savePageSize, session } from './session'
+import { AccessError, dirty, readOnly, rootUnavailable, saving, environment, environmentLabel, environments, hasCapability, logout, pageSizes, savePageSize, session } from './session'
+import { workspaceId, workspaces } from './workspaces'
+
+function switchWorkspace(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const id = select.value
+  select.value = workspaceId ?? ''
+  if (saving.value || busy.value || (dirty.value && !window.confirm('Discard unsaved changes and switch workspaces?'))) return
+  location.assign('/' + environment.value?.slug + '/' + (id ? 'workspaces/' + id + '/' : ''))
+}
 
 defineProps<{ entrance?: boolean }>()
 const compact = window.matchMedia('(max-width: 960px)')
@@ -80,12 +89,31 @@ function changeSize(event: Event) {
         {{ environmentLabel(env) }}
       </option>
     </select>
-    <AuditEvents v-if="!entrance" />
+    <select
+      v-if="environment?.enterpriseWorkspaces"
+      class="environment"
+      aria-label="Workspace"
+      :disabled="busy || saving"
+      :value="workspaceId ?? ''"
+      @change="switchWorkspace"
+    >
+      <option value="">
+        Workspaces · Global
+      </option>
+      <option
+        v-for="row in workspaces"
+        :key="row.id"
+        :value="row.id"
+      >
+        {{ row.name }}
+      </option>
+    </select>
+    <AuditEvents v-if="!entrance || hasCapability('workspaces.list') || hasCapability('ca_certificates.list')" />
     <span
       v-if="rootUnavailable"
       role="status"
     >Gateway root information unavailable</span>
-    <strong v-if="environment && readOnly">Read only</strong>
+    <strong v-if="environment && readOnly && !entrance">Read only</strong>
     <button
       v-if="narrow && !entrance"
       type="button"

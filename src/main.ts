@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
-import { AccessError, loadSession } from './extensions/session'
+import { workspaceId } from './extensions/workspaces'
+import { AccessError, environment, loadSession } from './extensions/session'
 import './styles/index'
 
 window.addEventListener('pageshow', (event) => {
@@ -12,6 +13,11 @@ async function bootstrap() {
   let status = 0
   try {
     const info = await loadSession()
+    if (environment.value?.enterpriseWorkspaces && !workspaceId) {
+      const { default: Workspaces } = await import('./extensions/WorkspaceManager.vue')
+      createApp(Workspaces).mount('#app')
+      return
+    }
     if (info) {
       const { mountManager } = await import('./manager')
       mountManager(info)

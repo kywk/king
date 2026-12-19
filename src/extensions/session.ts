@@ -1,4 +1,5 @@
 import { computed, shallowRef } from 'vue'
+import { apiBase, workspaceId, workspaces } from './workspaces'
 import type { Info } from '@/stores/types'
 
 export const pageSizes = [10, 25, 50, 100]
@@ -12,6 +13,7 @@ interface Session {
 }
 
 export interface Environment {
+  enterpriseWorkspaces?: boolean
   slug: string
   displayName: string
   isProduction: boolean
@@ -27,7 +29,7 @@ interface Operation {
 interface Manifest {
   plugins?: Array<{ name: string, version?: string, loaded: boolean, fields?: string, extra?: boolean }>
   revision: string
-  scope: { environment: string, workspaceId: null }
+  scope: { environment: string, workspaceId: string | null }
   operations: Operation[]
   limitations: string[]
 }
@@ -65,7 +67,7 @@ export const adminUrl = () => {
   if (!current.value) {
     throw new Error('No authorized environment')
   }
-  return `${location.origin}/api/environments/${current.value.slug}/admin`
+  return `${location.origin}${apiBase}/admin`
 }
 
 export class AccessError extends Error {
@@ -97,9 +99,9 @@ export async function request(path: string, method = 'GET', body?: string) {
 
 export async function refreshCapabilities() {
   try {
-    const data: Manifest = await (await request('/api/environments/' + slug + '/capabilities')).json()
+    const data: Manifest = await (await request(apiBase + '/capabilities')).json()
     if (typeof data.revision !== 'string' || !data.revision || data.scope?.environment !== slug ||
-      data.scope.workspaceId !== null || !Array.isArray(data.limitations) || !Array.isArray(data.operations) ||
+      data.scope.workspaceId !== workspaceId || !Array.isArray(data.limitations) || !Array.isArray(data.operations) ||
       !data.operations.every(op => typeof op.id === 'string' && (!/^plugins\.(create|update|delete)$/.test(op.id) ||
         (typeof op.plugin === 'string' && op.plugin && Array.isArray(op.scopes) && op.scopes.length)))) {
       throw new AccessError(502)
@@ -138,6 +140,13 @@ export async function loadSession(): Promise<Info | undefined> {
   if (!target) {
     throw new AccessError(403)
   }
+  if (target.enterpriseWorkspaces) {
+    workspaces.value = (await (await request('/api/environments/' + slug + '/workspaces')).json()).data
+    if (workspaceId && !workspaces.value.some(row => row.id === workspaceId)) throw new AccessError(403)
+    if (!workspaceId && location.pathname !== '/' + slug + '/') throw new AccessError(403)
+  } else if (workspaceId) {
+    throw new AccessError(403)
+  }
   current.value = target
   await refreshCapabilities()
   document.addEventListener('visibilitychange', async () => {
@@ -149,6 +158,7 @@ export async function loadSession(): Promise<Info | undefined> {
       }
     }
   })
+  if (target.enterpriseWorkspaces && !workspaceId) return
   if (rootUnavailable.value) return {}
   const info: Info = await (await request(adminUrl())).json()
   if (typeof info.version !== 'string' || !info.version || !info.edition || !['community', 'enterprise'].includes(info.edition)) {
@@ -176,7 +186,7 @@ export async function logout() {
 
 const routes = new Map<string, string[]>([
   ['secrets', ['keys.list', 'key-sets.list', 'vaults.list']],
-  ['tls', ['certificates.list', 'ca_certificates.list', 'snis.list']],
+  ['tls', workspaceId ? ['certificates.list', 'snis.list'] : ['certificates.list', 'ca_certificates.list', 'snis.list']],
   ['overview', []], ['not-found', []],
   ['upstream-list', ['upstreams.list']],
   ['upstream-create', ['upstreams.create']],

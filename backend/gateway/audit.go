@@ -116,8 +116,8 @@ func (p AuditPolicy) Serve(w http.ResponseWriter, r *http.Request, hash []byte, 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	auth := store.Write{TokenHash: hash, Slug: t.Slug, Revision: t.Revision}
-	path := strings.TrimPrefix(r.URL.Path, "/api/environments/"+t.Slug+"/audit-events")
+	auth := store.Write{Scope: store.Scope{WorkspaceID: t.WorkspaceID}, TokenHash: hash, Slug: t.Slug, Revision: t.Revision}
+	path := strings.TrimPrefix(r.URL.Path, t.Prefix()+"/audit-events")
 	var err error
 	switch {
 	case r.Method == "GET" && path == "":
@@ -151,7 +151,12 @@ func (p AuditPolicy) Serve(w http.ResponseWriter, r *http.Request, hash []byte, 
 		}
 		var kinds []string
 		for _, kind := range writeKinds {
-			if p.Writes.allows(t.Slug, kind) {
+			if t.Allows(kind) && p.Writes.allows(t.Slug, kind) {
+				kinds = append(kinds, kind)
+			}
+		}
+		if t.Allows("consumers") && p.Writes.allows(t.Slug, "consumers") {
+			for kind := range credentials {
 				kinds = append(kinds, kind)
 			}
 		}

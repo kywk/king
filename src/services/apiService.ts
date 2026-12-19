@@ -6,6 +6,7 @@ import axios, {
 import { omitRateLimitingDefaults } from '@/extensions/plugins/rate-limiting'
 import { confirmWrite, reportUnknown, type Preview } from '@/extensions/confirmation'
 import { dirty, environment, environmentLabel, hasCapability, mayWrite, mayWritePlugin, pluginScope, refreshCapabilities, saving, session } from '@/extensions/session'
+import { apiBase, writeScope } from '@/extensions/workspaces'
 import { config } from 'config'
 
 const adminApiUrl = config.ADMIN_API_URL
@@ -93,13 +94,13 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
           throw new Error('Invalid list toggle')
         }
       }
-      if (target.isProduction || ['certificates', 'ca_certificates', 'snis', 'keys', 'key-sets', 'vaults'].includes(resource)) {
+      if (target.isProduction || ['workspaces', 'certificates', 'ca_certificates', 'snis', 'keys', 'key-sets', 'vaults'].includes(resource)) {
         const body = method === 'DELETE' || method === 'PUT' ? undefined : JSON.parse(request.data)
-        const { data } = await axios.post<Preview>('/api/environments/' + target.slug + '/previews',
+        const { data } = await axios.post<Preview>(apiBase + '/previews',
           { method, path, body },
           { headers: { 'X-CSRF-Token': user.csrfToken }, timeout: 15000 },
         )
-        if (!await confirmWrite(environmentLabel(target), method, path, data)) {
+        if (!await confirmWrite(writeScope(environmentLabel(target), target.enterpriseWorkspaces), method, path, data)) {
           throw new axios.CanceledError('Change cancelled')
         }
         request.headers.set('X-King-Preview', data.previewId)
