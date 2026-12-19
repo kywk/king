@@ -113,6 +113,7 @@ var writeFields = map[string]writeSchema{
 	"ca_certificates": tlsCAFields,
 	"snis":            tlsSNIFields,
 	"upstreams":       upstreamFields, "targets": targetFields,
+	"consumers": consumerFields,
 	"services": {
 		"name": writeNullable(writeIdentifier), "enabled": writeBool, "tags": writeNullable(writeStrings),
 		"host": func(v any) bool { return writeString(v) && v != "" && !strings.ContainsAny(v.(string), "@/?# ") },
@@ -142,7 +143,7 @@ var writeFields = map[string]writeSchema{
 	},
 	"plugins": {
 		"name": func(v any) bool { name, ok := v.(string); return ok && writeConfigs[name] != nil }, "enabled": writeBool, "tags": writeNullable(writeStrings), "protocols": writeStrings,
-		"service": writeNullable(writeRelation), "route": writeNullable(writeRelation), "consumer": func(v any) bool { return v == nil },
+		"service": writeNullable(writeRelation), "route": writeNullable(writeRelation), "consumer": writeNullable(writeRelation),
 		"instance_name": writeNullable(writeIdentifier), "ordering": func(v any) bool { return v == nil },
 	},
 }
@@ -182,7 +183,7 @@ func writePluginName(body, before writeObject) string {
 
 func (op writeOperation) validate(before writeObject) bool {
 	name := writePluginName(op.body, before)
-	if op.kind == "plugins" && (writeConfigs[name] == nil || before["consumer"] != nil || before["consumer_group"] != nil) {
+	if op.kind == "plugins" && (writeConfigs[name] == nil || before["consumer_group"] != nil) {
 		return false
 	}
 	for k, v := range op.body {
@@ -212,6 +213,9 @@ func (op writeOperation) validate(before writeObject) bool {
 	}
 	if op.kind == "targets" {
 		return op.method != "POST" || op.body["target"] != nil
+	}
+	if op.kind == "consumers" {
+		return true
 	}
 	if op.kind == "services" {
 		return op.method != "POST" || op.body["host"] != nil

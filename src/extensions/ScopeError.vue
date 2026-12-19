@@ -8,6 +8,9 @@
       or <RouterLink :to="{ name: 'route-list' }">
         Routes
       </RouterLink>
+      or <RouterLink :to="{ name: 'consumer-list' }">
+        Consumers
+      </RouterLink>
     </template>.
   </p>
 </template>

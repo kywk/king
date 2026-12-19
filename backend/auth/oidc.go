@@ -88,9 +88,9 @@ func mac(key []byte, purpose, value string) []byte {
 
 const loginCookie = "__Host-king_login"
 
-var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:upstreams(?:/[a-zA-Z0-9_-]+(?:/targets|/edit)?)?|(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|tls|status|king-demo/info)?$`)
+var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:upstreams(?:/[a-zA-Z0-9_-]+(?:/targets|/edit)?)?|(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins|/edit)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|tls|status|king-demo/info)?$`)
 
-var parentQuery = regexp.MustCompile(`^(serviceId|routeId)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var parentQuery = regexp.MustCompile(`^(serviceId|routeId|consumerId)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 var pluginForm = regexp.MustCompile(`^plugins/(select|[a-zA-Z0-9_-]+/(create|[a-zA-Z0-9_-]+/edit))$`)
 var routeForm = regexp.MustCompile(`^routes/(create|[a-zA-Z0-9_-]+/edit)$`)
 
@@ -105,12 +105,15 @@ func returnEnvironment(target string) (string, bool) {
 		return "", false
 	}
 	page := strings.TrimPrefix(path, "/"+match[1]+"/")
-	if strings.EqualFold(strings.TrimSuffix(page, "/plugins"), "consumers/create") {
+	if page != "consumers/create" && strings.HasPrefix(strings.ToLower(page), "consumers/create/") {
 		return "", false
 	}
 	if scoped {
 		parent := parentQuery.FindStringSubmatch(query)
 		if parent == nil || !(pluginForm.MatchString(page) || routeForm.MatchString(page) && parent[1] == "serviceId") {
+			return "", false
+		}
+		if parent[1] == "consumerId" && page != "plugins/select" && !strings.HasPrefix(page, "plugins/rate-limiting/") {
 			return "", false
 		}
 	}

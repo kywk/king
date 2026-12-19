@@ -15,7 +15,7 @@ func TestWritePolicyCapabilities(t *testing.T) {
 		resources, slug string
 		want            []string
 	}{
-		{"", "dev", []string{"services.write", "routes.write", "plugins.write", "upstreams.write", "targets.write"}},
+		{"", "dev", []string{"services.write", "routes.write", "plugins.write", "consumers.write", "upstreams.write", "targets.write"}},
 		{"dev:services,prod:plugins,dev:routes", "dev", []string{"services.write", "routes.write"}},
 		{"prod:plugins", "dev", nil},
 		{"uat:plugins", "uat", nil},
@@ -31,7 +31,7 @@ func TestWritePolicyCapabilities(t *testing.T) {
 }
 
 func TestWritePolicyRejectsInvalidEntries(t *testing.T) {
-	for _, raw := range []string{"dev", ":services", "DEV:routes", "dev:", "dev:consumers", "dev:routes:plugins", "dev:services,", "dev:services, prod:plugins"} {
+	for _, raw := range []string{"dev", ":services", "DEV:routes", "dev:", "dev:credentials", "dev:routes:plugins", "dev:services,", "dev:services, prod:plugins"} {
 		if _, err := NewWritePolicy("dev", raw); err == nil {
 			t.Errorf("accepted %q", raw)
 		}

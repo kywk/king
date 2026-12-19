@@ -90,13 +90,18 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 				continue
 			}
 			for _, name := range manageablePlugins(root.data) {
-				if pluginSchema(ctx, c, name) == nil {
+				schema := pluginSchema(ctx, c, name)
+				if schema == nil {
 					if len(out.Limitations) == 0 {
 						out.Limitations = append(out.Limitations, "SCHEMA_UNAVAILABLE")
 					}
 					continue
 				}
-				add(name, "global", "route", "service")
+				scopes := []string{"global", "route", "service"}
+				if consumerPlugin(name, schema) {
+					scopes = append(scopes, "consumer")
+				}
+				add(name, scopes...)
 			}
 		}
 	}

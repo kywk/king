@@ -38,7 +38,7 @@ type writeOperation struct {
 	preview, requirePreview                    bool
 }
 
-var writeKinds = []string{"services", "routes", "plugins", "upstreams", "targets", "certificates", "ca_certificates", "snis"}
+var writeKinds = []string{"services", "routes", "plugins", "consumers", "upstreams", "targets", "certificates", "ca_certificates", "snis"}
 
 type WritePolicy struct {
 	environments []string
@@ -150,7 +150,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if len(parts) >= 3 {
 		op.parent, op.parentRef = parts[0], parts[1]
 		parts = parts[2:]
-		if !(op.parent == "upstreams" && parts[0] == "targets" || op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || op.parent == "routes" && parts[0] == "plugins") {
+		if !(op.parent == "upstreams" && parts[0] == "targets" || op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || (op.parent == "routes" || op.parent == "consumers") && parts[0] == "plugins") {
 			return op, writeInvalid
 		}
 	}
@@ -285,6 +285,9 @@ func (p WritePolicy) Write(w http.ResponseWriter, r *http.Request, tokenHash []b
 			failure = &writeError{503, "AUDIT_UNAVAILABLE"}
 		}
 		data := writeObject{"kingCode": failure.code, "requestId": id, "message": http.StatusText(failure.status)}
+		if op.kind == "consumers" {
+			consumerError(data, failure, result.data)
+		}
 		if failure.code == "UPSTREAM_ERROR" && result.status >= 400 && result.status < 500 {
 			if code, ok := result.data["code"].(json.Number); ok {
 				data["code"] = code
@@ -345,11 +348,11 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if op.preview {
 			previewID = writePreviewID()
 		}
-		if op.method == "POST" && (tlsKind(op.kind) || op.kind == "services" && op.body["name"] == nil) {
+		if op.method == "POST" && (tlsKind(op.kind) || op.kind == "consumers" || op.kind == "services" && op.body["name"] == nil) {
 			if !op.requirePreview {
 				previewID = writePreviewID()
 			}
-			op.generatedID = newServiceID(previewID)
+			op.generatedID = newCreateID(op.kind, previewID)
 		}
 		plan, e := op.resolve(ctx, client)
 		if e != nil {

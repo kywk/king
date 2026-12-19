@@ -139,6 +139,18 @@ const routes: Array<RouteRecordRaw> = [
 
   // consumer pages
   {
+    name: 'consumer-create',
+    path: '/consumers/create',
+    component: () => import('@/pages/consumers/Form.vue'),
+    meta: { entity: 'consumer', title: 'Create Consumer' },
+  },
+  {
+    name: 'consumer-edit',
+    path: '/consumers/:id([a-zA-Z0-9_-]+)/edit',
+    component: () => import('@/pages/consumers/Form.vue'),
+    meta: { entity: 'consumer', title: 'Edit Consumer' },
+  },
+  {
     name: 'consumer-list',
     path: '/consumers',
     component: () => import('@/pages/consumers/List.vue'),
@@ -431,10 +443,9 @@ registry.install(router)
 router.beforeEach((to) => {
   const name = String(to.name)
   const reservedConsumerPath = to.meta.entity === 'consumer' && String(to.params.id).toLowerCase() === 'create'
-  const consumerPlugin = ['plugin-select', 'plugin-create', 'plugin-edit'].includes(name) && !!to.query.consumerId
   const unsupportedPlugin = (name === 'plugin-select' && !canCreatePlugin(pluginScope(to.query))) ||
     (['plugin-create', 'plugin-edit'].includes(name) && !mayWritePlugin(String(to.params.pluginType), name === 'plugin-create' ? 'create' : 'update', pluginScope(to.query)))
-  if (reservedConsumerPath || consumerPlugin || unsupportedPlugin || (!canOpen(name) && !registry.canOpen(name, hasCapability))) {
+  if (reservedConsumerPath || unsupportedPlugin || (!canOpen(name) && !registry.canOpen(name, hasCapability))) {
     return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
   }
 })

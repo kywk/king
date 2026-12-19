@@ -42,7 +42,7 @@ func matchRead(method, path string) (readOperation, bool) {
 		if parts[2] == "validate" && method == "POST" {
 			op.validate = true
 			op.resource = parts[1]
-			return op, trafficKind(parts[1]) || parts[1] == "services" || parts[1] == "routes" || parts[1] == "plugins"
+			return op, trafficKind(parts[1]) || parts[1] == "services" || parts[1] == "routes" || parts[1] == "consumers" || parts[1] == "plugins"
 		}
 		op.plugin = parts[2]
 		return op, method == "GET" && parts[1] == "plugins"
@@ -191,6 +191,16 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		}
 		if status >= 400 {
 			code := "INVALID_REQUEST"
+			if status == 404 && op.resource == "consumers" && !op.list {
+				row, err := client.consumerByCustomID(r.Context(), path)
+				if err != nil {
+					fail(502, "UPSTREAM_ERROR")
+					return nil, 0
+				}
+				if row != nil {
+					return row, 200
+				}
+			}
 			if status == 404 {
 				code = "NOT_FOUND"
 			}

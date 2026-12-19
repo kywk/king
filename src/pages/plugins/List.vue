@@ -144,9 +144,12 @@ const pluginListConfig = reactive({
   filterSchema,
 })
 
-const canCreate = () => entityType.value !== 'consumers' && canCreatePlugin(pluginScope(scopedQuery.value))
-const canWrite = (row: EntityRow, action = 'update') => entityType.value !== 'consumers' && !row.consumer && !row.consumer_group &&
-  mayWritePlugin(row.name, action, row.route ? 'route' : row.service ? 'service' : 'global')
+const canCreate = () => canCreatePlugin(pluginScope(scopedQuery.value))
+const canWrite = (row: EntityRow, action = 'update') => !row.consumer_group &&
+  (entityType.value === 'consumers'
+    ? !row.route && !row.service && row.consumer?.id === route.params.id
+    : !row.consumer) &&
+  mayWritePlugin(row.name, action, row.consumer ? 'consumer' : row.route ? 'route' : row.service ? 'service' : 'global')
 const canRetrieve = async () => canRead('plugin')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

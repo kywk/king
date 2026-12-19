@@ -31,7 +31,7 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		case "/routes/r/plugins":
 			fmt.Fprint(w, `{"data":[{"name":"king-demo","config":{"token":"hidden","labels":["blue"],"message":"hello"}}],"next":null}`)
 		case "/consumers":
-			fmt.Fprint(w, `{"data":[{"username":"tester","custom_id":"hidden"}]}`)
+			fmt.Fprint(w, `{"data":[{"username":"tester","custom_id":"external","credentials":["hidden"]}]}`)
 		case "/consumers/c":
 			fmt.Fprint(w, `{"username":"tester","credentials":["hidden"]}`)
 		case "/services":
@@ -64,7 +64,7 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 		{"GET", "/schemas/plugins/unloaded", 404, "NOT_FOUND"},
 		{"GET", "/services/orders/routes?size=25", 200, readPrefix + "/services/orders/routes?offset=a%2B%2F%3D"},
 		{"GET", "/routes/r/plugins", 200, `"labels":["blue"],"message":"hello"`},
-		{"GET", "/consumers", 200, "tester"},
+		{"GET", "/consumers", 200, "external"},
 		{"GET", "/consumers/c", 200, "tester"},
 		{"GET", "/services", 502, "UPSTREAM_ERROR"},
 		{"GET", "/services/redirect", 502, "UPSTREAM_ERROR"},

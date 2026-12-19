@@ -99,7 +99,7 @@ const datastore = computed(() => ({
 const access = computed(() => ({
   Name: environment.value ? environmentLabel(environment.value) : '',
   'Node role': infoStore.infoConfig.role ?? 'Unknown',
-  'Write access': ['service', 'route', 'plugin'].filter(mayWrite).map(entity => entity + 's').join(', ') || 'Read only',
+  'Write access': ['service', 'route', 'plugin', 'consumer'].filter(mayWrite).map(entity => entity + 's').join(', ') || 'Read only',
 }))
 const resources = computed(() => [
   {

@@ -96,7 +96,7 @@ var readEntityKeys = map[string]string{
 	"services":  "id name created_at updated_at tags enabled protocol host port path retries connect_timeout read_timeout write_timeout tls_verify tls_verify_depth ca_certificates client_certificate",
 	"routes":    "id name created_at updated_at tags service protocols methods hosts paths headers snis sources destinations regex_priority strip_path path_handling preserve_host request_buffering response_buffering https_redirect_status_code expression priority",
 	"plugins":   "id name created_at updated_at tags instance_name enabled protocols service route consumer",
-	"consumers": "id username tags created_at",
+	"consumers": "id username custom_id tags created_at updated_at",
 }
 
 var readConfigKeys = map[string]string{
@@ -133,6 +133,13 @@ func readEntity(resource string, obj readObject) readObject {
 	for _, key := range []string{"service", "route", "consumer", "client_certificate"} {
 		if ref, ok := out[key].(readObject); ok {
 			out[key] = readFields(ref, "id")
+		}
+	}
+	if resource == "consumers" {
+		for _, key := range []string{"username", "custom_id"} {
+			if _, ok := out[key].(string); !ok && out[key] != nil {
+				delete(out, key)
+			}
 		}
 	}
 	if resource == "plugins" {
