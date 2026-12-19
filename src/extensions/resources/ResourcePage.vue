@@ -3,10 +3,12 @@ import { isAxiosError } from 'axios'
 import { shallowRef, watch } from 'vue'
 import { apiService } from '@/services/apiService'
 import type { Resource } from '../registry'
+import ResourceFields from './ResourceFields.vue'
 
 const props = defineProps<{ resource: Resource }>()
 const fields = shallowRef<Awaited<ReturnType<Resource['read']>>>()
 const error = shallowRef('')
+const refresh = shallowRef(0)
 
 function errorMessage(err: unknown) {
   if (!isAxiosError(err)) {
@@ -22,7 +24,7 @@ function errorMessage(err: unknown) {
   return 'The gateway is temporarily unavailable. Try again later.'
 }
 
-watch(() => props.resource, async (resource, _, onCleanup) => {
+watch([() => props.resource, refresh], async ([resource], _, onCleanup) => {
   let active = true
   onCleanup(() => {
     active = false
@@ -44,7 +46,13 @@ watch(() => props.resource, async (resource, _, onCleanup) => {
 
 <template>
   <PageHeader :title="resource.title">
-    <KBadge>Read only</KBadge>
+    <KButton
+      appearance="secondary"
+      :disabled="!fields && !error"
+      @click="refresh++"
+    >
+      {{ error ? 'Retry' : 'Refresh' }}
+    </KButton>
   </PageHeader>
   <KCard>
     <p
@@ -53,16 +61,28 @@ watch(() => props.resource, async (resource, _, onCleanup) => {
     >
       {{ error }}
     </p>
-    <dl v-else-if="fields">
-      <div
-        v-for="(value, label) in fields"
-        :key="label"
-        class="resource-field"
-      >
-        <dt>{{ label }}</dt>
-        <dd><KBadge>{{ value }}</KBadge></dd>
-      </div>
-    </dl>
+    <ResourceFields
+      v-else-if="fields && Object.keys(fields).length"
+      :fields="fields"
+    >
+      <template #default="{ label, value }">
+        <KBadge
+          v-if="resource.badges && Object.prototype.hasOwnProperty.call(resource.badges, label)"
+          :appearance="resource.badges[label](value)"
+        >
+          {{ value }}
+        </KBadge>
+        <template v-else>
+          {{ value }}
+        </template>
+      </template>
+    </ResourceFields>
+    <p
+      v-else-if="fields"
+      role="status"
+    >
+      No data available for this environment.
+    </p>
     <p
       v-else
       role="status"
@@ -71,12 +91,3 @@ watch(() => props.resource, async (resource, _, onCleanup) => {
     </p>
   </KCard>
 </template>
-
-<style scoped lang="scss">
-.resource-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: $kui-space-40 0;
-}
-</style>

@@ -88,7 +88,7 @@ func mac(key []byte, purpose, value string) []byte {
 
 const loginCookie = "__Host-king_login"
 
-var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|status|king-demo/info)?$`)
+var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|status|king-demo/info)?$`)
 
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
@@ -97,7 +97,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		path = "/"
 	}
 	_, page, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	if err != nil || len(q["returnTo"]) > 1 || strings.EqualFold(page, "consumers/create") || path != "/" && !uiPath.MatchString(path) {
+	if err != nil || len(q["returnTo"]) > 1 || strings.EqualFold(strings.TrimSuffix(page, "/plugins"), "consumers/create") || path != "/" && !uiPath.MatchString(path) {
 		fail(w, 400, "INVALID_REQUEST")
 		return
 	}

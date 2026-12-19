@@ -1,16 +1,31 @@
 <template>
   <PageHeader :title="t('entities.consumer.detail.title', { name: titleName })">
+    <KBadge>Read only</KBadge>
     <HeaderBackButton entity="consumer" />
   </PageHeader>
-  <ConsumerConfigCard
-    :key="id"
-    :config="consumerDetailConfig"
-    @fetch:success="onFetchSuccess"
-  />
+  <KTabs
+    :model-value="initialHash"
+    :tabs="tabs"
+    @change="onTabChange"
+  >
+    <template #configuration>
+      <ConsumerConfigCard
+        :key="id"
+        :config="consumerDetailConfig"
+        @fetch:success="onFetchSuccess"
+      />
+    </template>
+    <template #plugins>
+      <router-view />
+    </template>
+  </KTabs>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { canOpen } from '@/extensions/session'
+import { useTabs } from '@/composables/useTabs'
+import { apiService } from '@/services/apiService'
 import { useRoute } from 'vue-router'
 import { ConsumerConfigCard } from '@kong-ui-public/entities-consumers'
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
@@ -21,10 +36,14 @@ defineOptions({
 })
 
 const route = useRoute()
+const { kongponentTabs: tabs, initialHash, onTabChange } = useTabs([
+  { title: 'Configuration', route: { name: 'consumer-detail' } },
+  { title: 'Plugins', route: { name: 'consumer-detail-plugins' } },
+].filter(tab => canOpen(tab.route.name)))
 const { t } = useI18n()
 const id = computed(() => route.params.id as string)
 const consumer = ref<{ id: string, username: string }>()
-const titleName = computed(() => consumer.value?.id === id.value ? consumer.value.username : '')
+const titleName = computed(() => consumer.value?.id === id.value ? consumer.value.username : id.value)
 const config = useDetailGeneralConfig()
 const consumerDetailConfig = computed(() => ({
   ...config,
@@ -36,4 +55,15 @@ const onFetchSuccess = (entity: Record<string, unknown>) => {
     consumer.value = { id: id.value, username: typeof entity.username === 'string' ? entity.username : id.value }
   }
 }
+
+watch(id, async (value) => {
+  if (route.name === 'consumer-detail-plugins') {
+    try {
+      const { data } = await apiService.findRecord<{ id: string, username: string }>('consumers', value)
+      onFetchSuccess(data)
+    } catch {
+      // Keep the ID as the heading when the display name is unavailable.
+    }
+  }
+}, { immediate: true })
 </script>

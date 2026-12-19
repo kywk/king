@@ -37,7 +37,7 @@ export const dirty = shallowRef(false)
 export const readOnly = computed(() => !['service', 'route', 'plugin'].some(mayWrite))
 
 export const environmentLabel = (env: Environment) =>
-  `${env.displayName} (${env.slug})${env.isProduction ? ' · PRODUCTION' : ''}`
+  `${env.displayName}${env.displayName.toLowerCase() === env.slug ? '' : ' (' + env.slug + ')'}${env.isProduction ? ' · PRODUCTION' : ''}`
 
 export const adminUrl = () => {
   if (!current.value) {
@@ -135,6 +135,7 @@ const readRoutes: Record<string, string[]> = {
   'route-detail-plugins': ['route', 'plugin'],
   'consumer-list': ['consumer'],
   'consumer-detail': ['consumer'],
+  'consumer-detail-plugins': ['consumer', 'plugin'],
   'plugin-list': ['plugin'],
   'plugin-detail': ['plugin'],
 }

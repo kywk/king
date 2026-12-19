@@ -154,6 +154,14 @@ const routes: Array<RouteRecordRaw> = [
       entity: 'consumer',
       title: 'View Consumer',
     },
+    children: [
+      {
+        name: 'consumer-detail-plugins',
+        path: 'plugins',
+        component: () => import('@/pages/plugins/List.vue'),
+        meta: { entity: 'consumer', scopedIn: 'consumers', title: 'Consumer Plugins' },
+      },
+    ],
   },
 
   // plugin pages
@@ -421,7 +429,7 @@ registry.install(router)
 
 router.beforeEach((to) => {
   const name = String(to.name)
-  const reservedConsumerPath = name === 'consumer-detail' && String(to.params.id).toLowerCase() === 'create'
+  const reservedConsumerPath = to.meta.entity === 'consumer' && String(to.params.id).toLowerCase() === 'create'
   const consumerPlugin = ['plugin-select', 'plugin-create', 'plugin-edit'].includes(name) && !!to.query.consumerId
   const unsupportedPlugin = (name === 'plugin-select' && !canCreatePlugin()) ||
     (['plugin-create', 'plugin-edit'].includes(name) && !mayWritePlugin(String(to.params.pluginType)))

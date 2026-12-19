@@ -10,33 +10,55 @@ const loginUrl = `/auth/login?returnTo=${encodeURIComponent(returnTo)}`
 </script>
 
 <template>
+  <header>
+    <img
+      src="@/assets/logo.svg?external"
+      alt="Kong Manager OSS"
+    >
+  </header>
   <main>
-    <KCard title="King · Kong Manager">
+    <KCard :title="status === 401 ? 'Sign in to King' : status ? 'Unable to open King' : 'Environments'">
       <template v-if="status === 401">
         <KButton :to="loginUrl">
           Sign in with SSO
         </KButton>
       </template>
       <template v-else>
-        <p v-if="!status">
-          Choose an environment to open Kong Manager.
-        </p>
         <p
-          v-else
+          v-if="status"
           role="alert"
         >
-          {{ status === 403 ? 'You do not have access to this environment.' : 'Unable to load King. Please try again.' }}
-          <a href="/">Return to environment selection</a>
+          {{ status === 403 ? 'You do not have access to this environment.' : 'Check your connection and try again.' }}
+          <a
+            v-if="slug"
+            href="/"
+          >Return to environment selection</a>
+          <a
+            v-else
+            href="/"
+          >Retry</a>
         </p>
-        <SessionControls />
+        <SessionControls entrance />
       </template>
     </KCard>
   </main>
 </template>
 
 <style scoped lang="scss">
+:global(body) {
+  margin: 0;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding-inline: $kui-space-80;
+  background: var(--kong-ui-app-navbar-background, $kui-color-background-inverse);
+}
+
 main {
-  max-width: 960px;
+  max-width: 488px;
   margin: 12vh auto;
   padding: $kui-space-80;
 }

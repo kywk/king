@@ -1,5 +1,6 @@
 <template>
   <PageHeader :title="t('entities.consumer.list.title')">
+    <KBadge>Read only</KBadge>
     <template #below-title>
       <SupportText>
         {{ t('entities.consumer.description') }}

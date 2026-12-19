@@ -1,6 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onUnmounted, ref } from 'vue'
+import { KButton } from '@kong/kongponents'
 import { AccessError, dirty, readOnly, saving, environment, environmentLabel, environments, logout, pageSizes, savePageSize, session } from './session'
+
+defineProps<{ entrance?: boolean }>()
+const compact = window.matchMedia('(max-width: 960px)')
+const narrow = ref(compact.matches)
+function resize() {
+  narrow.value = compact.matches
+}
+compact.addEventListener('change', resize)
+onUnmounted(() => compact.removeEventListener('change', resize))
 
 const busy = ref(false)
 const error = ref('')
@@ -44,10 +54,13 @@ function changeSize(event: Event) {
   <div
     v-if="session"
     class="session-controls"
+    :class="{ entrance }"
   >
     <select
       v-if="environments.length"
+      class="environment"
       aria-label="Environment"
+      :title="environment && environmentLabel(environment)"
       :disabled="busy || saving"
       :value="environment?.slug ?? ''"
       @change="switchEnvironment"
@@ -67,31 +80,48 @@ function changeSize(event: Event) {
       </option>
     </select>
     <strong v-if="environment && readOnly">Read only</strong>
-    <span class="identity">{{ session.displayName }}</span>
-    <span>{{ session.role }}</span>
-    <label>
-      Rows per page
-      <select
-        :disabled="busy || saving"
-        :value="session.pageSize"
-        @change="changeSize"
-      >
-        <option
-          v-for="size in pageSizes"
-          :key="size"
-          :value="size"
-        >
-          {{ size }}
-        </option>
-      </select>
-    </label>
     <button
-      :disabled="busy || saving"
+      v-if="narrow && !entrance"
       type="button"
-      @click="perform(logout)"
+      popovertarget="king-account"
     >
-      Sign out
+      Account
     </button>
+    <div
+      id="king-account"
+      class="account"
+      :popover="narrow && !entrance ? 'auto' : undefined"
+    >
+      <span
+        class="identity"
+        :title="session.displayName"
+      >{{ session.displayName }}</span>
+      <span class="role">{{ session.role }}</span>
+      <label v-if="!entrance">
+        Rows per page
+        <select
+          :disabled="busy || saving"
+          :value="session.pageSize"
+          @change="changeSize"
+        >
+          <option
+            v-for="size in pageSizes"
+            :key="size"
+            :value="size"
+          >
+            {{ size }}
+          </option>
+        </select>
+      </label>
+      <KButton
+        appearance="secondary"
+        size="small"
+        :disabled="busy || saving"
+        @click="perform(logout)"
+      >
+        Sign out
+      </KButton>
+    </div>
     <span
       v-if="error"
       class="request-error"
@@ -102,6 +132,8 @@ function changeSize(event: Event) {
 
 <style scoped lang="scss">
 .session-controls,
+.account:not([popover]),
+.account:popover-open,
 label {
   display: flex;
   align-items: center;
@@ -143,9 +175,96 @@ button {
   color: $kui-color-text;
   font: inherit;
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
 }
 
-button {
-  color: $kui-color-text-primary-strong;
+.environment {
+  max-width: min(22vw, 20rem);
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.session-controls:not(.entrance) {
+  max-width: calc(100vw - 88px);
+
+  > select, > button, .account:not([popover]) select, .account:not([popover]) button {
+    color: inherit;
+    border-color: rgb(255 255 255 / 45%);
+    background: transparent;
+
+    &:hover {
+      background: rgb(255 255 255 / 12%);
+    }
+  }
+
+  option {
+    color: $kui-color-text;
+    background: $kui-color-background;
+  }
+}
+
+.account {
+  gap: $kui-space-60;
+}
+
+.account[popover] {
+  inset: 56px $kui-space-60 auto auto;
+  margin: 0;
+  padding: $kui-space-60;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: $kui-border-radius-20;
+  border: 1px solid $kui-color-border;
+  background: $kui-color-background;
+  color: $kui-color-text;
+  width: min(18rem, 92vw);
+
+  label {
+    justify-content: space-between;
+  }
+}
+
+.entrance {
+  align-items: stretch;
+  flex-direction: column;
+  white-space: normal;
+
+  .environment {
+    height: 40px;
+    max-width: 100%;
+  }
+
+  .account {
+    flex-wrap: wrap;
+  }
+
+  button {
+    margin-left: auto;
+  }
+}
+
+.entrance .identity, .account[popover] .identity {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 960px) {
+  .session-controls {
+    gap: $kui-space-40;
+  }
+
+  .environment {
+    max-width: 50vw;
+  }
 }
 </style>

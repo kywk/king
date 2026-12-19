@@ -12,6 +12,7 @@ export interface Resource {
   path: `/${string}`
   title: string
   capability: `${string}.read`
+  badges?: Record<string, (value: string | number) => 'success' | 'danger' | 'warning' | 'neutral'>
   read: (client: Pick<typeof apiService, 'get'>) => Promise<Record<string, string | number>>
 }
 

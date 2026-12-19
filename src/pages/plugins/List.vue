@@ -15,7 +15,7 @@
   <PluginList
     :cache-identifier="cacheIdentifier"
     :config="pluginListConfig"
-    :can-create="canCreatePlugin"
+    :can-create="canCreate"
     :can-delete="canWrite"
     :can-edit="canWrite"
     :can-toggle="canWrite"
@@ -136,7 +136,8 @@ const pluginListConfig = reactive({
   filterSchema,
 })
 
-const canWrite = (row: EntityRow) => !row.consumer && !row.consumer_group && mayWritePlugin(row.name)
+const canCreate = () => entityType.value !== 'consumers' && canCreatePlugin()
+const canWrite = (row: EntityRow) => entityType.value !== 'consumers' && !row.consumer && !row.consumer_group && mayWritePlugin(row.name)
 const canRetrieve = async () => canRead('plugin')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

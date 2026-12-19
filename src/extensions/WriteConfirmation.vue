@@ -1,12 +1,15 @@
 <template>
   <dialog
     ref="dialog"
-    :aria-label="title"
+    aria-labelledby="write-title"
+    :aria-describedby="write ? 'write-target' : undefined"
     @close="emit('finish', dialog?.returnValue === 'confirmed')"
   >
-    <h2>{{ title }}</h2>
+    <h2 id="write-title">
+      {{ title }}
+    </h2>
     <template v-if="write">
-      <p>
+      <p id="write-target">
         <strong>{{ write.environment }}</strong>
         <code>{{ write.method }} {{ write.path }}</code>
       </p>
@@ -19,9 +22,15 @@
         <table v-if="write.preview.diff.length">
           <thead>
             <tr>
-              <th>Operation and field</th>
-              <th>Before</th>
-              <th>After</th>
+              <th scope="col">
+                Operation and field
+              </th>
+              <th scope="col">
+                Before
+              </th>
+              <th scope="col">
+                After
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -55,20 +64,26 @@
         >
           Missing resource ID. Deletion is blocked.
         </p>
-        <label v-else>
-          Type the resource ID <code>{{ write.preview.deleteTarget }}</code> to confirm deletion.
+        <div v-else>
+          <label for="delete-id">
+            Type the resource ID <code>{{ write.preview.deleteTarget }}</code> to confirm deletion.
+          </label>
           <input
+            id="delete-id"
             v-model="typedId"
+            :aria-describedby="idMismatch ? 'delete-error' : undefined"
+            :aria-invalid="idMismatch"
             autocapitalize="off"
             autocomplete="off"
             :spellcheck="false"
             type="text"
           >
           <span
-            v-if="typedId && !canConfirm"
+            v-if="idMismatch"
+            id="delete-error"
             role="alert"
           >Enter the exact ID, including case.</span>
-        </label>
+        </div>
       </template>
     </template>
     <template v-else>
@@ -112,6 +127,7 @@ const validTarget = typeof target === 'string' && /^[!-~]+$/.test(target)
 const deadline = Date.parse(props.write?.preview.expiresAt ?? '')
 const expired = ref(!(deadline > Date.now()))
 const canConfirm = computed(() => !expired.value && (!deleting || (validTarget && typedId.value === target)))
+const idMismatch = computed(() => typedId.value.length > 0 && typedId.value !== target)
 let timer: number | undefined
 
 function formatValue(value: unknown) {
@@ -141,14 +157,20 @@ onUnmounted(() => window.clearTimeout(timer))
 
 <style lang="scss" scoped>
 dialog {
-  width: min(640px, 94vw);
-  padding: 24px;
+  box-sizing: border-box;
+  width: min(720px, 94vw);
+  max-height: 94dvh;
+  margin: auto;
+  padding: $kui-space-80;
   border: 0;
   border-radius: $kui-border-radius-40;
+  background: $kui-color-background;
   box-shadow: $kui-shadow;
   color: $kui-color-text;
-  font-size: 14px;
+  font-size: $kui-font-size-30;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 
   &::backdrop {
     background: rgba(0, 15, 40, 0.5);
@@ -156,8 +178,24 @@ dialog {
 }
 
 h2 {
-  font-size: 20px;
-  margin-bottom: 16px;
+  margin: 0 0 $kui-space-60;
+  font-size: $kui-font-size-70;
+  line-height: 1.3;
+}
+
+p {
+  margin: 0;
+}
+
+p + p {
+  margin-top: $kui-space-40;
+}
+
+#write-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $kui-space-40 $kui-space-60;
 }
 
 strong, [role="alert"] {
@@ -165,26 +203,49 @@ strong, [role="alert"] {
 }
 
 .changes {
-  max-height: 40vh;
+  max-height: 40dvh;
+  margin: $kui-space-60 0;
   overflow: auto;
-  margin-bottom: 16px;
+  border: 1px solid $kui-color-border;
+  border-radius: $kui-border-radius-20;
+
+  &:focus-visible {
+    outline: 2px solid $kui-color-text-primary-strong;
+    outline-offset: 2px;
+  }
+
+  p {
+    padding: $kui-space-60;
+  }
 }
 
 table {
   width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
+  border-spacing: 0;
   text-align: left;
 }
 
 th, td {
-  padding: 8px;
+  padding: $kui-space-50;
   vertical-align: top;
-  border-bottom: 1px solid $kui-color-border;
 }
 
-thead {
+tbody tr + tr > * {
+  border-top: 1px solid $kui-color-border;
+}
+
+thead th {
+  position: sticky;
+  top: 0;
   background: $kui-color-background-neutral-weakest;
+  border-bottom: 1px solid $kui-color-border;
+  color: $kui-color-text-neutral-stronger;
+}
+
+th code {
+  display: block;
+  font-weight: normal;
 }
 
 td, code {
@@ -194,22 +255,60 @@ td, code {
 
 input {
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  margin-top: 8px;
-  padding: 8px;
+  margin-top: $kui-space-40;
+  padding: $kui-space-40 $kui-space-50;
+  font: inherit;
+  color: inherit;
   border: 1px solid $kui-color-border;
   border-radius: $kui-border-radius-20;
 
   &:focus {
-    outline: none;
+    outline: 2px solid transparent;
+    border-color: $kui-color-text-primary-strong;
     box-shadow: $kui-shadow-focus;
+  }
+
+  &[aria-invalid="true"] {
+    border-color: $kui-color-text-danger;
   }
 }
 
 footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 24px;
+  gap: $kui-space-50;
+  margin-top: $kui-space-80;
+}
+
+@media (max-width: 540px) {
+  dialog {
+    padding: $kui-space-60;
+  }
+
+  table {
+    min-width: 480px;
+  }
+
+  tbody th, thead th:first-child {
+    position: sticky;
+    left: 0;
+    width: 120px;
+    border-right: 1px solid $kui-color-border;
+  }
+
+  tbody th {
+    background: $kui-color-background;
+  }
+
+  thead th {
+    z-index: 1;
+
+    &:first-child {
+      z-index: 2;
+    }
+  }
 }
 </style>

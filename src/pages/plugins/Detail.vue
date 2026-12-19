@@ -11,7 +11,7 @@
     </template>
     <HeaderBackButton entity="plugin" />
     <HeaderEditButton
-      v-if="mayWritePlugin(pluginType)"
+      v-if="!route.query.consumerId && mayWritePlugin(pluginType)"
       entity="plugin"
       :route-options="{ query: route.query }"
     />
@@ -47,6 +47,9 @@ const entityScope = computed(() => {
     return { id: route.query.routeId as string, typeLiteral: 'routes' }
   }
 
+  if (route.query.consumerId && canRead('consumer')) {
+    return { id: route.query.consumerId as string, typeLiteral: 'consumers' }
+  }
   return null
 })
 

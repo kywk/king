@@ -9,7 +9,6 @@
       <NavbarLogo />
     </template>
     <router-view />
-    <MakeAWish />
   </AppLayout>
 </template>
 
@@ -21,7 +20,6 @@ import SessionControls from './extensions/SessionControls.vue'
 import { registry } from './extensions/registry'
 import { canOpen, hasCapability } from './extensions/session'
 import NavbarLogo from '@/components/NavbarLogo.vue'
-import MakeAWish from '@/components/MakeAWish.vue'
 
 const route = useRoute()
 
@@ -45,16 +43,16 @@ const sidebarItems = computed<Array<SidebarPrimaryItem>>(() => [
     active: route.meta?.entity === 'route',
   },
   {
-    name: 'Plugins',
-    to: { name: 'plugin-list' },
-    key: 'Plugins',
-    active: route.meta?.entity === 'plugin',
-  },
-  {
     name: 'Consumers',
     to: { name: 'consumer-list' },
     key: 'Consumers',
     active: route.meta?.entity === 'consumer',
+  },
+  {
+    name: 'Plugins',
+    to: { name: 'plugin-list' },
+    key: 'Plugins',
+    active: route.meta?.entity === 'plugin',
   },
   ...registry.resources.map(({ key, name, title }) => ({
     key,
@@ -74,7 +72,22 @@ const sidebarItems = computed<Array<SidebarPrimaryItem>>(() => [
 :deep(.kong-ui-app-layout-content-inner) {
   position: relative;
   min-height: 100%;
-  padding: 32px 40px 80px !important;
+  padding: 32px 40px !important;
+
+  @media (max-width: 760px) {
+    padding: $kui-space-60 !important;
+  }
+}
+
+@media (max-width: 640px) {
+  :deep(.kong-ui-entity-base-table .toolbar-container) {
+    flex-wrap: wrap;
+    gap: $kui-space-40;
+  }
+
+  :deep(.kong-ui-entity-base-table .toolbar-button-container) {
+    margin-left: 0;
+  }
 }
 
 :deep(.json-content.k-code-block) {
