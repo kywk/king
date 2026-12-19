@@ -4,6 +4,7 @@ import { KButton, KCard, KInput } from '@kong/kongponents'
 import { isCancel } from 'axios'
 import { apiService } from '@/services/apiService'
 import SessionControls from './SessionControls.vue'
+import IAM from './IAM.vue'
 import TLS from './TLS.vue'
 import { hasCapability, saving } from './session'
 import { workspaces, type Workspace } from './workspaces'
@@ -90,6 +91,7 @@ onMounted(() => refresh())
         </KButton>
       </div>
     </KCard>
+    <IAM v-if="hasCapability('iam.list')" />
     <section v-if="hasCapability('ca_certificates.list')">
       <h2>Global CA certificates</h2>
       <p>Changes affect every workspace in this environment.</p>

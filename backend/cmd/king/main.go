@@ -85,6 +85,14 @@ func main() {
 				return
 			}
 			path := strings.TrimPrefix(r.URL.Path, prefix+"/admin")
+			if r.Method == "GET" && strings.HasPrefix(path, "/iam-native/") {
+				writes.ReadNativeIAM(w, r, t, key)
+				return
+			}
+			if r.Method == "GET" && path == "/iam" {
+				writes.ReadIAM(w, r, t)
+				return
+			}
 			if r.Method == "GET" || strings.HasPrefix(path, "/schemas/") {
 				writes.Read(w, r, t)
 				return

@@ -30,7 +30,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
     const resource = parts[1] === 'consumer_groups' ? groupResource(parts[3]) : parts[1] === 'schemas' ? parts[2] : parts[3] && parts[1] !== 'king-demo' ? parts[3] : parts[1]
     const method = request.method?.toUpperCase()
     if (method === 'GET') {
-      const action = parts[1] === 'schemas' ? 'get' : ['status', 'king-demo'].includes(resource) ? 'read' : parts.length % 2 ? 'get' : 'list'
+      const action = parts[1] === 'schemas' ? 'get' : ['status', 'king-demo', 'iam-native'].includes(resource) ? 'read' : parts.length % 2 ? 'get' : 'list'
       if (resource && !hasCapability(resource + '.' + action)) {
         throw new Error('Access denied')
       }
@@ -95,7 +95,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
           throw new Error('Invalid list toggle')
         }
       }
-      if (target.isProduction || parts[1] === 'consumer_groups' || ['workspaces', 'certificates', 'ca_certificates', 'snis', 'keys', 'key-sets', 'vaults'].includes(resource)) {
+      if (target.isProduction || parts[1] === 'consumer_groups' || ['iam', 'workspaces', 'certificates', 'ca_certificates', 'snis', 'keys', 'key-sets', 'vaults'].includes(resource)) {
         const body = method === 'DELETE' || method === 'PUT' ? undefined : JSON.parse(request.data)
         const { data } = await axios.post<Preview>(apiBase + '/previews',
           { method, path, body },

@@ -148,6 +148,9 @@ func (c connector) supports(root readObject) bool {
 // Verify identity on the same scoped connector while the target lock is held.
 // A missing read-back after submission is an unknown outcome, never a retry.
 func (op writeOperation) verifyWorkspaceWrite(ctx context.Context, c connector, plan writePlan, result writeResponse) bool {
+	if op.kind == "iam" {
+		return verifyIAM(ctx, c, plan)
+	}
 	path := plan.path
 	if op.method == "POST" {
 		id, ok := result.data["id"].(string)

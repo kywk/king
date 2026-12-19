@@ -138,15 +138,16 @@ func TestWorkspaceResourcePaths(t *testing.T) {
 		paths[kind] = "/consumers/" + id + "/" + kind
 	}
 	for kind, path := range paths {
-		global := kind == "workspaces" || kind == "ca_certificates"
+		dedicated := kind == "workspaces" || kind == "iam"
+		global := dedicated || kind == "ca_certificates"
 		for _, mode := range []string{"oss", "global", "workspace"} {
-			target := store.TargetAccess{Environment: store.Environment{Slug: "prod", Enterprise: mode != "oss", IsProduction: true}, BaseURL: "https://admin.test", SecretRef: "KING_SECRET_WS", Grants: id + ",workspaces,ca_certificates"}
+			target := store.TargetAccess{Environment: store.Environment{Slug: "prod", Enterprise: mode != "oss", IsProduction: true}, BaseURL: "https://admin.test", SecretRef: "KING_SECRET_WS", Grants: id + ",workspaces,ca_certificates,iam"}
 			prefix := ""
 			if mode == "workspace" {
 				target.WorkspaceID = id
 				prefix = "/" + id
 			}
-			allowed := mode == "oss" && kind != "workspaces" && kind != groupKind || mode == "global" && global || mode == "workspace" && !global
+			allowed := mode == "oss" && !dedicated && kind != groupKind || mode == "global" && global || mode == "workspace" && !global
 			r := httptest.NewRequest("POST", target.Prefix()+"/previews", strings.NewReader(`{"method":"POST","path":"`+path+`","body":{"name":"test"}}`))
 			r.Header.Set("Content-Type", "application/json")
 			op, err := policy.writeParse(r, target)
@@ -163,7 +164,7 @@ func TestWorkspaceResourcePaths(t *testing.T) {
 			if c.endpoint(op.path)+op.path != "https://admin.test"+prefix+path {
 				t.Fatalf("%s %s upstream", mode, path)
 			}
-			if kind != "workspaces" {
+			if !dedicated {
 				read, ok := matchRead("GET", path)
 				if !ok || read.resource != kind || !target.Allows(read.resource) {
 					t.Fatalf("%s %s read", mode, path)

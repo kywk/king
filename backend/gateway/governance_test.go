@@ -149,21 +149,28 @@ func TestGovernanceLifecycle(t *testing.T) {
 	const workspace = "11111111-1111-1111-1111-111111111111"
 	_, err = conn.Exec(ctx, "SET search_path TO "+schema+`;
  UPDATE environment SET enterprise_workspaces=true WHERE slug='dev';
- INSERT INTO workspace_grant SELECT principal_id,environment_id,'`+workspace+`' FROM active_grant WHERE principal_id=2`)
+ INSERT INTO workspace_grant SELECT principal_id,environment_id,scope FROM active_grant
+ CROSS JOIN (VALUES ('`+workspace+`'), ('iam')) AS scopes(scope) WHERE principal_id=2`)
 	must(err)
 	dev, err := db.Target(ctx, bob, "dev")
 	must(err)
-	groups, err := NewWritePolicy("dev", "dev:consumer_groups")
+	writes, err := NewWritePolicy("dev", "dev:consumer_groups,dev:iam")
 	must(err)
+	if !dev.Allows("iam") || writes.nativeIAMAccess(dev) {
+		t.Fatal("global IAM scope")
+	}
 	dev.WorkspaceID = workspace
-	if !groups.groupEnabled(dev) {
+	if !writes.groupEnabled(dev) || !writes.nativeIAMAccess(dev) || dev.Allows("iam") {
 		t.Fatal("missing direct workspace grant")
 	}
 	apply(strings.Replace(person, "true", "false", 1))
 	dev, err = db.Target(ctx, bob, "dev")
 	must(err)
+	if dev.Allows("iam") {
+		t.Fatal("group retained revoked IAM access")
+	}
 	dev.WorkspaceID = workspace
-	if dev.Granted(workspace) || groups.groupEnabled(dev) {
+	if dev.Granted(workspace) || writes.groupEnabled(dev) || writes.nativeIAMAccess(dev) {
 		t.Fatal("group retained revoked workspace access")
 	}
 	apply(revokeRule)
