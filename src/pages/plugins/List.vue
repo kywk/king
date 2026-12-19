@@ -13,6 +13,7 @@
     </template>
   </PageHeader>
   <PluginList
+    :key="revision"
     :cache-identifier="cacheIdentifier"
     :config="pluginListConfig"
     :can-create="canCreate"
@@ -30,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, provide, reactive, ref } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { PluginList, type EntityRow, type ViewRouteType, type EntityType as ScopedEntityType } from '@kong-ui-public/entities-plugins'
 import type { FilterSchema } from '@kong-ui-public/entities-shared'
@@ -41,11 +42,18 @@ import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
 import { canRead, mayWritePlugin, canCreatePlugin } from '@/extensions/session'
+import { createAdminClient } from '@/services/apiService'
 import { EntityType } from '@/types'
 
 defineOptions({
   name: 'PluginList',
 })
+
+const revision = ref(0)
+provide('get-axios-instance', (options: Parameters<typeof createAdminClient>[0]) =>
+  createAdminClient(options, () => {
+    revision.value++
+  }))
 
 const { createRedirectRouteQuery } = useListRedirect()
 const toaster = useToaster()

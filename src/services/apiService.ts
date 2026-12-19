@@ -10,7 +10,7 @@ import { config } from 'config'
 const adminApiUrl = config.ADMIN_API_URL
 
 // Shared by the app and the official entities-shared injection point.
-export function createAdminClient(options: CreateAxiosDefaults = {}) {
+export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPluginList?: () => void) {
   const client = axios.create({ timeout: 30000, ...options })
   const dispatch = axios.getAdapter(client.defaults.adapter)
   client.defaults.adapter = async (request) => {
@@ -58,12 +58,16 @@ export function createAdminClient(options: CreateAxiosDefaults = {}) {
       throw new Error('Write unavailable')
     }
 
-    // GatewayServiceList sends the entire row for a toggle. Preview and patch
-    // only the flag so stale row values cannot overwrite other service edits.
-    if (method === 'PATCH' && parts[1] === 'services' && parts.length === 3) {
+    // Both official lists send whole rows. Only PluginList opts in, so a
+    // plugin editor can still PATCH enabled alongside config and tags.
+    const pluginToggle = method === 'PATCH' && refreshPluginList &&
+      /^\/(?:(?:routes|services)\/[^/]+\/)?plugins\/[^/]+$/.test(path)
+    if (pluginToggle || (method === 'PATCH' && parts[1] === 'services' && parts.length === 3)) {
       const row = JSON.parse(request.data)
-      if (row.id === parts[2] && typeof row.enabled === 'boolean') {
+      if (row.id === parts[parts.length - 1] && typeof row.enabled === 'boolean') {
         request.data = JSON.stringify({ enabled: row.enabled })
+      } else if (pluginToggle) {
+        throw new Error('Invalid plugin toggle')
       }
     }
 
@@ -93,6 +97,9 @@ export function createAdminClient(options: CreateAxiosDefaults = {}) {
         }
         throw err
       }
+    } catch (error) {
+      if (pluginToggle) refreshPluginList()
+      throw error
     } finally {
       saving.value = false
     }
