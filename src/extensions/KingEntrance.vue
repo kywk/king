@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { KButton, KCard } from '@kong/kongponents'
+import { parseQuery } from 'vue-router'
+import { parentScope } from './parentScope'
 import SessionControls from './SessionControls.vue'
 import { slug } from './session'
 
 defineProps<{ status: number }>()
 
-const returnTo = /^[a-z][a-z0-9-]{0,62}$/.test(slug) ? location.pathname : '/'
+const path = /^[a-z][a-z0-9-]{0,62}$/.test(slug) ? location.pathname : '/'
+const page = path.slice(slug.length + 2)
+const pluginForm = /^plugins\/(select|[^/]+\/(create|[^/]+\/edit))$/i.test(page)
+const routeForm = /^routes\/(create|[^/]+\/edit)$/i.test(page)
+const parent = pluginForm || routeForm ? parentScope(parseQuery(location.search), routeForm ? 'routes' : 'plugins') : null
+const returnTo = parent ? `${path}?${parent.key}=${parent.id}` : path
 const loginUrl = `/auth/login?returnTo=${encodeURIComponent(returnTo)}`
 </script>
 
@@ -19,7 +26,16 @@ const loginUrl = `/auth/login?returnTo=${encodeURIComponent(returnTo)}`
   <main>
     <KCard :title="status === 401 ? 'Sign in to King' : status ? 'Unable to open King' : 'Environments'">
       <template v-if="status === 401">
-        <KButton :to="loginUrl">
+        <p
+          v-if="parent === false"
+          role="alert"
+        >
+          Invalid scope. <a :href="`/${slug}/`">Choose the parent again</a>
+        </p>
+        <KButton
+          v-else
+          :to="loginUrl"
+        >
           Sign in with SSO
         </KButton>
       </template>

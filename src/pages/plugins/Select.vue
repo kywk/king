@@ -1,5 +1,8 @@
 <template>
+  <ScopeError v-if="status === 'invalid'" />
   <PluginSelect
+    v-if="status === 'ready'"
+    :key="route.fullPath"
     :config="config"
     available-on-server
   />
@@ -7,6 +10,8 @@
 
 <script setup lang="ts">
 import { computed, reactive, toRefs } from 'vue'
+import ScopeError from '@/extensions/ScopeError.vue'
+import { useParentScope } from '@/composables/useParentScope'
 import { useRoute } from 'vue-router'
 import { PluginSelect } from '@kong-ui-public/entities-plugins'
 import { useBaseGeneralConfig } from '@/composables/useBaseGeneralConfig'
@@ -17,26 +22,7 @@ defineOptions({
 
 const route = useRoute()
 
-const entityScope = computed(() => {
-  if (route.query.serviceId) {
-    return {
-      id: route.query.serviceId as string,
-      typeLiteral: 'services',
-    } as const
-  } else if (route.query.routeId) {
-    return {
-      id: route.query.routeId as string,
-      typeLiteral: 'routes',
-    } as const
-  } else if (route.query.consumerId) {
-    return {
-      id: route.query.consumerId as string,
-      typeLiteral: 'consumers',
-    } as const
-  }
-
-  return null
-})
+const { status, entityScope } = useParentScope('plugins')
 
 const config = reactive({
   ...toRefs(useBaseGeneralConfig()),

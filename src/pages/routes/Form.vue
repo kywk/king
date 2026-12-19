@@ -1,6 +1,9 @@
 <template>
   <PageHeader :title="isEditing ? t('entities.route.edit.form.title') : t('entities.route.create.form.title')" />
+  <ScopeError v-if="status === 'invalid'" />
   <RouteForm
+    v-if="status === 'ready'"
+    :key="route.fullPath"
     :config="routeFormConfig"
     :route-id="id"
     :service-id="serviceId"
@@ -11,6 +14,8 @@
 
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
+import ScopeError from '@/extensions/ScopeError.vue'
+import { useParentScope } from '@/composables/useParentScope'
 import { useRoute, useRouter } from 'vue-router'
 import { RouteForm, type RouteFlavors } from '@kong-ui-public/entities-routes'
 import { useFormGeneralConfig } from '@/composables/useFormGeneralConfig'
@@ -36,7 +41,8 @@ const routeFlavors = computed<RouteFlavors>(() => ({
 }))
 
 const id = computed(() => (route.params.id as string) ?? '')
-const serviceId = computed(() => (route.query.serviceId as string) ?? '')
+const { status, entityScope } = useParentScope('routes')
+const serviceId = computed(() => entityScope.value?.id ?? '')
 
 const isEditing = computed(() => !!id.value)
 

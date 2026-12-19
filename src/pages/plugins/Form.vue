@@ -10,7 +10,10 @@
       View documentation
     </KExternalLink>
   </PageHeader>
+  <ScopeError v-if="status === 'invalid'" />
   <component
+    v-if="status === 'ready'"
+    :key="route.fullPath"
     :is="extension?.form ?? PluginForm"
     :config="config"
     :plugin-type="pluginType"
@@ -24,6 +27,8 @@
 <script setup lang="ts">
 import type { AxiosError } from 'axios'
 import { computed, toRefs, reactive } from 'vue'
+import ScopeError from '@/extensions/ScopeError.vue'
+import { useParentScope } from '@/composables/useParentScope'
 import { useRoute, useRouter } from 'vue-router'
 import { PluginForm, type EntityRow as PluginSchema } from '@kong-ui-public/entities-plugins'
 import { useFormGeneralConfig } from '@/composables/useFormGeneralConfig'
@@ -52,29 +57,7 @@ const docsLink = computed(() => {
   return pluginMeta[pluginType.value] ? `https://docs.konghq.com/hub/kong-inc/${pluginType.value}` : ''
 })
 
-const entityScope = computed(() => {
-  if (route.query.serviceId) {
-    return {
-      id: route.query.serviceId as string,
-      typeLiteral: 'services',
-      redirectRouteName: 'service-detail-plugins',
-    } as const
-  } else if (route.query.routeId) {
-    return {
-      id: route.query.routeId as string,
-      typeLiteral: 'routes',
-      redirectRouteName: 'route-detail-plugins',
-    } as const
-  } else if (route.query.consumerId) {
-    return {
-      id: route.query.consumerId as string,
-      typeLiteral: 'consumers',
-      redirectRouteName: 'consumer-detail-plugins',
-    } as const
-  }
-
-  return null
-})
+const { status, entityScope } = useParentScope('plugins')
 
 const hideScopeSelection = computed(() => !!entityScope.value)
 

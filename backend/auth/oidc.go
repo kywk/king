@@ -90,14 +90,40 @@ const loginCookie = "__Host-king_login"
 
 var uiPath = regexp.MustCompile(`^/([a-z][a-z0-9-]{0,62})/(?:(?:services|routes)(?:/[a-zA-Z0-9_-]+(?:/routes|/plugins|/edit)?)?|consumers(?:/[a-zA-Z0-9_-]+(?:/plugins)?)?|plugins(?:/[a-zA-Z0-9_-]+){0,3}|status|king-demo/info)?$`)
 
+var parentQuery = regexp.MustCompile(`^(serviceId|routeId)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var pluginForm = regexp.MustCompile(`^plugins/(select|[a-zA-Z0-9_-]+/(create|[a-zA-Z0-9_-]+/edit))$`)
+var routeForm = regexp.MustCompile(`^routes/(create|[a-zA-Z0-9_-]+/edit)$`)
+
+// Return the environment for authorization, without interpreting query data as a path.
+func returnEnvironment(target string) (string, bool) {
+	if target == "/" {
+		return "", true
+	}
+	path, query, scoped := strings.Cut(target, "?")
+	match := uiPath.FindStringSubmatch(path)
+	if match == nil {
+		return "", false
+	}
+	page := strings.TrimPrefix(path, "/"+match[1]+"/")
+	if strings.EqualFold(strings.TrimSuffix(page, "/plugins"), "consumers/create") {
+		return "", false
+	}
+	if scoped {
+		parent := parentQuery.FindStringSubmatch(query)
+		if parent == nil || !(pluginForm.MatchString(page) || routeForm.MatchString(page) && parent[1] == "serviceId") {
+			return "", false
+		}
+	}
+	return match[1], true
+}
+
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	path := q.Get("returnTo")
 	if path == "" {
 		path = "/"
 	}
-	_, page, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	if err != nil || len(q["returnTo"]) > 1 || strings.EqualFold(strings.TrimSuffix(page, "/plugins"), "consumers/create") || path != "/" && !uiPath.MatchString(path) {
+	if _, ok := returnEnvironment(path); err != nil || len(q["returnTo"]) > 1 || !ok {
 		fail(w, 400, "INVALID_REQUEST")
 		return
 	}
@@ -172,8 +198,8 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := "/"
-	if m := uiPath.FindStringSubmatch(l.ReturnPath); m != nil {
-		if _, err := h.db.Target(ctx, hash, m[1]); err == nil {
+	if slug, ok := returnEnvironment(l.ReturnPath); ok && slug != "" {
+		if _, err := h.db.Target(ctx, hash, slug); err == nil {
 			path = l.ReturnPath
 		}
 	}

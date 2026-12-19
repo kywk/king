@@ -126,6 +126,63 @@ async function cleanUp(context, slug, paths) {
   }
 }
 
+const basicAuth = '/dev/plugins/basic-auth/create'
+
+async function checkInvalidScopes(page, paths) {
+  const writes = []
+  const collect = req => {
+    if (req.method() !== 'GET' && new URL(req.url()).pathname.startsWith('/api/environments/')) {
+      writes.push(req.url())
+    }
+  }
+  page.on('request', collect)
+  try {
+    for (const path of paths) {
+      await page.goto(path)
+      await expect(page.getByRole('alert').filter({ hasText: 'Unable to verify scope' })).toBeVisible()
+      await expect(page.locator('.vue-form-generator, [data-testid="route-create-form-submit"]')).toHaveCount(0)
+    }
+    expect(writes).toEqual([])
+  } finally {
+    page.off('request', collect)
+  }
+}
+
+async function createScopedPlugin(page, kind, id, created) {
+  const path = `${basicAuth}?${kind}Id=${id}`
+  const context = await page.context().browser().newContext({ baseURL: origin, ignoreHTTPSErrors: true })
+  try {
+    const fresh = await context.newPage()
+    const checkForm = async target => {
+      await expect(target).toHaveURL(origin + path)
+      const form = target.locator('.vue-form-generator')
+      await expect(form).toBeVisible()
+      await expect(form.getByText('Global', { exact: true })).toBeHidden()
+    }
+    await page.goto(path)
+    await checkForm(page)
+    await fresh.goto(`${path}&${kind}Id=${id}`)
+    await expect(fresh.getByRole('alert')).toContainText('Invalid scope')
+    await expect(fresh.getByText('Sign in with SSO')).toHaveCount(0)
+    await login(fresh, 'king-admin', 302, path)
+    await checkForm(fresh)
+
+    // Simulate King session expiry with a still valid IdP session.
+    await context.clearCookies({ name: '__Host-king_session' })
+    await fresh.reload()
+    await fresh.getByText('Sign in with SSO').click()
+    await checkForm(fresh)
+    const plugin = await submit(fresh, fresh.locator('[data-testid="form-actions"] .primary'), 'dev', 'POST')
+    created.push('/plugins/' + plugin.id)
+    expect(await readGateway('dev', '/plugins/' + plugin.id)).toMatchObject({
+      name: 'basic-auth', [kind]: { id }, enabled: true,
+    })
+    return plugin
+  } finally {
+    await context.close()
+  }
+}
+
 async function checkGateway(page, slug, browserName) {
   console.log('Checking Gateway forms', browserName, slug)
   const name = `king-ldap-${randomUUID().slice(0, 8)}`
@@ -166,22 +223,34 @@ async function checkGateway(page, slug, browserName) {
     await expect.poll(async () => (await fetch(proxy)).status, { timeout: 20000 }).toBe(200)
     expect(await fetch(proxy).then(r => r.json())).toEqual({ upstream: 'king-local' })
 
-    await page.goto(`/dev/plugins/basic-auth/create?routeId=${route.id}`)
-    await expect(page.locator('.vue-form-generator')).toBeVisible()
-    const plugin = await submit(page, page.locator('[data-testid="form-actions"] .primary'), slug, 'POST')
-    created.push('/plugins/' + plugin.id)
-    expect(await readGateway(slug, created[2])).toMatchObject({ name: 'basic-auth', route: { id: route.id }, enabled: true })
+    await checkInvalidScopes(page, [
+      `${basicAuth}?routeId=${route.id}&routeId=${route.id}`,
+      `${basicAuth}?routeId=${route.id}&serviceId=${service.id}`,
+      `${basicAuth}?serviceId=`,
+      `/prod/plugins/basic-auth/create?serviceId=${service.id}`,
+      `/dev/plugins/select?routeId=${randomUUID()}`,
+      `/dev/routes/create?routeId=${route.id}`,
+    ])
+    await page.goto(basicAuth)
+    await expect(page.locator('.vue-form-generator').getByText('Global', { exact: true })).toBeVisible()
+    const servicePlugin = await createScopedPlugin(page, 'service', service.id, created)
+    await page.goto(`/dev/services/${service.id}/plugins`)
+    await removeRow(page, slug, 'Basic Authentication', servicePlugin.id)
+    await readGateway(slug, '/plugins/' + servicePlugin.id, 404)
+
+    const plugin = await createScopedPlugin(page, 'route', route.id, created)
     await expect.poll(async () => (await fetch(proxy)).status, { timeout: 20000 }).toBe(401)
 
     await page.goto(`/dev/routes/${route.id}/plugins`)
     await expect(page.locator('tbody')).toContainText('Basic Authentication')
     await page.screenshot({ path: fileURLToPath(new URL(`${browserName}-plugin.png`, resultDir)) })
     await removeRow(page, slug, 'Basic Authentication', plugin.id)
-    await readGateway(slug, created[2], 404)
+    await readGateway(slug, '/plugins/' + plugin.id, 404)
     await expect.poll(async () => (await fetch(proxy)).status, { timeout: 20000 }).toBe(200)
     await page.goto(`/dev/services/${service.id}/routes`)
     await removeRow(page, slug, name, route.id)
     await readGateway(slug, created[1], 404)
+    await checkInvalidScopes(page, [`${basicAuth}?routeId=${route.id}`])
     await removeService(page, slug, updatedName, service.id)
     await readGateway(slug, created[0], 404)
   } finally {
