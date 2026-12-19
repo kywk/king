@@ -46,11 +46,17 @@ func main() {
 		log.Fatal("invalid King database configuration")
 	}
 	defer db.Close()
+	audit := gateway.AuditPolicy{
+		Read:      strings.Split(os.Getenv("KING_AUDIT_READ_ENVIRONMENTS"), ","),
+		Reconcile: strings.Split(os.Getenv("KING_AUDIT_RECONCILE_ENVIRONMENTS"), ","),
+		Writes:    writes,
+	}
 	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
 	handler, err := auth.New(ctx, db, auth.Config{
 		Capabilities: func(env store.Environment) []string {
 			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read", "certificates.read", "ca_certificates.read", "snis.read", "keys.read", "key-sets.read", "vaults.read"}
 			caps = append(caps, writes.Capabilities(env.Slug)...)
+			caps = append(caps, audit.Capabilities(env.Slug)...)
 			if slices.Contains(demo, env.Slug) {
 				caps = append(caps, "king-demo.read")
 			}
@@ -59,6 +65,10 @@ func main() {
 		Gateway: func(w http.ResponseWriter, r *http.Request, hash []byte, t store.TargetAccess) {
 			enabled := slices.Contains(demo, t.Slug)
 			prefix := "/api/environments/" + t.Slug
+			if strings.HasPrefix(r.URL.Path, prefix+"/audit-events") {
+				audit.Serve(w, r, hash, t, db, key)
+				return
+			}
 			if r.URL.Path == prefix+"/capabilities" {
 				writes.CapabilitiesHTTP(w, r, t, enabled)
 				return
@@ -86,6 +96,9 @@ func main() {
 	})
 	if err != nil {
 		log.Fatal(err)
+	}
+	if err := db.RetirePreviews(ctx); err != nil {
+		log.Fatal("cannot retire outstanding previews")
 	}
 	go cleanup(db)
 	// Preserve the exact API path for policy checks.
