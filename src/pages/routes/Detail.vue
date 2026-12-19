@@ -4,7 +4,7 @@
     <HeaderEditButton
       v-if="hasCapability('routes.update')"
       entity="route"
-      :route-options="{ query: { serviceId } }"
+      :route-options="{ query: serviceId ? { serviceId } : {} }"
     />
   </PageHeader>
   <KTabs
@@ -13,6 +13,11 @@
     @change="onTabChange"
   >
     <template #configuration>
+      <ParentTransfer
+        v-if="hasCapability('routes.update')"
+        :id="id"
+        :key="route.fullPath"
+      />
       <RouteConfigCard
         :config="routeDetailConfig"
         :service-id="serviceId"
@@ -27,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import ParentTransfer from '@/extensions/ParentTransfer.vue'
 import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RouteConfigCard } from '@kong-ui-public/entities-routes'

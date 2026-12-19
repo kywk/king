@@ -45,7 +45,7 @@ func writeRef(obj writeObject, k string) string {
 }
 
 // Only accept an absence proof from a complete collection at the requested scope.
-func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path string) error {
+func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path string, name string) error {
 	res, err := c.call(ctx, "GET", path, nil, "")
 	if err != nil {
 		return err
@@ -59,7 +59,7 @@ func (op writeOperation) pluginAbsent(ctx context.Context, c connector, path str
 		if !ok || !writeIdentifier(p["name"]) {
 			return writeUpstream
 		}
-		if p["name"] == op.body["name"] && p["consumer"] == nil && writeRef(p, "route") == writeRef(op.body, "route") && writeRef(p, "service") == writeRef(op.body, "service") {
+		if p["name"] == name && p["consumer"] == nil && writeRef(p, "route") == writeRef(op.body, "route") && writeRef(p, "service") == writeRef(op.body, "service") {
 			return writeConflict
 		}
 	}
@@ -80,28 +80,29 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		plan.id = res.data["id"].(string)
 		plan.path += "/" + plan.id
 	}
-	if !op.validate(plan.before) {
+	from, moving := op.body["king_from_scope"]
+	delete(op.body, "king_from_scope")
+	if !op.validate(plan.before) || op.kind == "plugins" && plan.before["service"] != nil && plan.before["route"] != nil {
 		return plan, writeInvalid
 	}
 	for _, k := range []string{"service", "route"} {
 		kind := k + "s"
-		ref := writeRef(op.body, k)
 		current := writeRef(plan.before, k)
-		scoped := op.parent == kind
-		if scoped {
-			ref = op.parentRef
-		}
 		if plan.before[k] != nil && !writeIdentifier(current) {
 			return plan, writeUpstream
 		}
-		if ref == "" {
-			ref = current
+		ref := current
+		if op.method == "POST" {
+			ref = writeRef(op.body, k)
+		}
+		if op.parent == kind {
+			ref = op.parentRef
+		}
+		if ref == "" && !moving && op.ref != "" && op.body[k] != nil {
+			return plan, writeInvalid
 		}
 		if ref == "" {
 			continue
-		}
-		if !writeIdentifier(ref) {
-			return plan, writeInvalid
 		}
 		parent, err := c.lookup(ctx, kind, ref, false)
 		if err != nil {
@@ -109,28 +110,31 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		}
 		id := parent.data["id"].(string)
 		plan.scope[k] = parent.data
-		if scoped || op.kind == "plugins" {
-			if op.ref != "" && current != id {
-				return plan, writeConflict
-			}
-			if _, provided := op.body[k]; provided && writeRef(op.body, k) != id {
-				return plan, writeInvalid
-			}
+		if op.ref != "" && current != id {
+			return plan, writeConflict
 		}
-		if op.method == "POST" || writeRef(op.body, k) != "" {
+		if _, provided := op.body[k]; provided && !moving && writeRef(op.body, k) != id {
+			return plan, writeInvalid
+		}
+		if op.method == "POST" {
 			op.body[k] = writeObject{"id": id}
-		}
-		if scoped && op.method == "POST" {
-			plan.path = "/" + kind + "/" + id + "/" + op.kind
+			if op.parent == kind {
+				plan.path = "/" + kind + "/" + id + "/" + op.kind
+			}
 		}
 	}
 	if op.kind == "plugins" && writeRef(op.body, "route") != "" && writeRef(op.body, "service") != "" {
 		return plan, writeInvalid
 	}
+	if moving {
+		if err := op.transfer(ctx, c, &plan, from); err != nil {
+			return plan, err
+		}
+	}
 	if op.method == "POST" {
 		plan.id = op.body["name"].(string)
 		if op.kind == "plugins" {
-			if err := op.pluginAbsent(ctx, c, plan.path); err != nil {
+			if err := op.pluginAbsent(ctx, c, plan.path, plan.id); err != nil {
 				return plan, err
 			}
 			for _, k := range []string{"service", "route"} {

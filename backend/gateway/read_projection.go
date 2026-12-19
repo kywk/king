@@ -60,7 +60,7 @@ func readRoot(obj readObject) readObject {
 		out["edition"] = "community"
 	}
 	if cfg, ok := obj["configuration"].(readObject); ok {
-		out["configuration"] = readFields(cfg, "database role")
+		out["configuration"] = readFields(cfg, "database role router_flavor")
 	}
 	if plugins, ok := obj["plugins"].(readObject); ok {
 		p := readObject{}

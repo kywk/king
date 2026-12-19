@@ -11,11 +11,17 @@
     </template>
     <HeaderBackButton entity="plugin" />
     <HeaderEditButton
-      v-if="!route.query.consumerId && mayWritePlugin(pluginType, 'update', pluginScope(route.query))"
+      v-if="canUpdate"
       entity="plugin"
       :route-options="{ query: route.query }"
     />
   </PageHeader>
+  <ParentTransfer
+    v-if="canUpdate"
+    :id="id"
+    :key="route.fullPath"
+    :plugin="pluginType"
+  />
   <PluginConfigCard
     :config="pluginDetailConfig"
     :scoped-entity-type="entityScope?.typeLiteral"
@@ -24,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import ParentTransfer from '@/extensions/ParentTransfer.vue'
 import { computed, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 import { PluginConfigCard, PluginIcon } from '@kong-ui-public/entities-plugins'
@@ -39,6 +46,7 @@ const route = useRoute()
 
 const id = computed(() => (route.params.id as string) ?? '')
 const pluginType = computed(() => (route.params.pluginType ?? '') as string)
+const canUpdate = computed(() => !route.query.consumerId && mayWritePlugin(pluginType.value, 'update', pluginScope(route.query)))
 const entityScope = computed(() => {
   if (route.query.serviceId && canRead('service')) {
     return { id: route.query.serviceId as string, typeLiteral: 'services' }
