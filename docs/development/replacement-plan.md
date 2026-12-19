@@ -2,7 +2,7 @@
 
 [規格](../replacement-spec.md) · [派工單](replacement-tasks.md) · [驗收矩陣](replacement-acceptance.md) · [維運手冊](../operations.md)
 
-**目前交付 D0 開工文件。B11–B22 均未放行。** 批次表示可驗收的成果，不預設工期。先修可能誤寫與已有按鈕無法使用的情況，再擴大操作範圍。保留[歷史基線](next.md)及[盤點分母](official-coverage.md)。
+**D0 計畫基準。** 各批實際交付及限制見[整合紀錄](delivery-replacement.md)。 批次表示可驗收的成果，不預設工期。先修可能誤寫與已有按鈕無法使用的情況，再擴大操作範圍。保留[歷史基線](next.md)及[盤點分母](official-coverage.md)。
 
 ```mermaid
 flowchart LR

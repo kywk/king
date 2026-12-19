@@ -1,5 +1,7 @@
 # King 取代 Kong 內建管理後臺的功能盤點
 
+> 這是開工前的比較基準。最新 OSS 結果見[操作差異](parity-delta.md)，其餘範圍見[交付限制](delivery-replacement.md)。
+
 **2026-12-19 · develop 工作區，含未提交變更。** King 能管理部分 Service、Route、Plugin，尚無法讓維運人員全面停用官方後臺。最大風險是指定 Route 的外掛新增連結經 SSO 後失去範圍，畫面預選 Global。
 
 **近期目標為一比一還原操作。** 保留官方選單順序、頁名、欄位、預設值、作用範圍、返回路徑和錯誤處理。King 透過 Admin API 管理設定，Kong 保存設定、授權上游操作並執行流量政策。企業客製沿用[擴充機制](../architecture/extensions.md)，不納入官方分數。見 [ADR 0008](../adr/0008-manager-replacement-scope.md) 與 [ADR 0009](../adr/0009-management-identity-boundary.md)。

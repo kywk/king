@@ -1,6 +1,6 @@
 # King 官方管理後臺替代規格
 
-**B11–B22 開工設計 · 2026-12-19**　已確認產品方向，以下批次與技術細節為設計基準，尚未實作或放行。沿用[首版 K01–K09](spec.md)及 [ADR 0008](adr/0008-manager-replacement-scope.md)、[ADR 0009](adr/0009-management-identity-boundary.md)。
+**B11–B22 開工設計 · 2026-12-19**　已確認產品方向，以下批次與技術細節為設計基準，實作進度及未放行項目見[整合紀錄](development/delivery-replacement.md)。沿用[首版 K01–K09](spec.md)及 [ADR 0008](adr/0008-manager-replacement-scope.md)、[ADR 0009](adr/0009-management-identity-boundary.md)。
 
 [系統與流程](architecture/replacement.md) · [介面契約](api/replacement.md) · [實作計畫](development/replacement-plan.md) · [分工](development/replacement-tasks.md) · [驗收](development/replacement-acceptance.md)
 
