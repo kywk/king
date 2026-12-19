@@ -10,6 +10,8 @@ King 以 Kong Manager OSS v3.9.0.0 為基準。先讀[目前交接與待辦](doc
 
 公司版由根目錄執行 [README](README.md) 的隔離測試流程。單一模組先驗證受影響範圍，跨層整合才跑 `env -u GOROOT KING_FULL_TEST=1 bash deploy/local/check.sh all`。勿將原版批次清除測試指到共用環境。
 
+含真實 LDAP federation 的互動式本機環境由根目錄執行 `python3 deploy/local/interactive/run.py up`，依[本機測試站手冊](deploy/local/interactive/README.md)驗證。此站使用專屬連接埠及持久資料卷，可與原有快速驗證流程並存。
+
 For documentation changes, run `ls -la` from the workspace root to check referenced paths and preview the Markdown to verify headings and links.
 
 When introducing a toolchain, document its prerequisites, installation steps, and exact commands in `README.md`. Run each command from a clean checkout and record the expected result. Update this guide with the verified commands.

@@ -4,6 +4,17 @@
 
 以 Kong Manager OSS v3.9.0.0 維護的獨立管理介面。從[B7–B10 交付紀錄](docs/development/next.md)、[系統架構](docs/architecture/system.md)、[公司外掛擴充](docs/architecture/extensions.md)或[部署手冊](deploy/release/README.md)開始。公司版只連同源 Go BFF，預設唯讀。
 
+## King 本機互動測試（含 LDAP）
+
+需 Docker Engine（OrbStack 或 Docker Desktop）、Compose、Python 3.9 以上及 OpenSSL。首次啟動會依既有鎖檔建置 UI 與 BFF 映像，建立兩套 Kong OSS 3.9.5、獨立 PostgreSQL 管理庫、LLDAP 及 Keycloak。預留約 4 GB Docker 記憶體，首次需可下載映像和套件。
+
+```sh
+python3 deploy/local/interactive/run.py up
+python3 deploy/local/interactive/run.py status
+```
+
+完成後開啟 [King](https://127.0.0.1:19444)，以 `~/.local/state/king-local/accounts.json` 中的 `king-admin` 初始密碼登入。這個環境保留資料卷，適合日常前端開發與人工測試。[本機測試站手冊](deploy/local/interactive/README.md)列出 LDAP 管理介面、Kong Proxy 與 Admin API 位址、帳號權限、停止與瀏覽器驗收指令。
+
 ## King 快速驗證
 
 根目錄需 Node.js 22.23.2、pnpm 9.9.0（含子命令）、Go 1.25、Python 3.9 以上、Bash、OpenSSL、curl、Docker 與 Compose。確認 18001、28001、19190、19191、19443 可供本機使用。僅在專用測試環境執行，下列流程會在兩套隔離 Gateway 建立測資，結束時刪除這兩套測試資料卷。
