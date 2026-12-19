@@ -15,9 +15,9 @@
   <RouteList
     :cache-identifier="cacheIdentifier"
     :config="routeListConfig"
-    :can-create="canWrite"
-    :can-delete="canWrite"
-    :can-edit="canWrite"
+    :can-create="async () => hasCapability('routes.create')"
+    :can-delete="async () => hasCapability('routes.delete')"
+    :can-edit="async () => hasCapability('routes.update')"
     :can-retrieve="canRetrieve"
     :has-expression-column="supportExpressions"
     @copy:success="onCopySuccess"
@@ -37,7 +37,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, mayWrite } from '@/extensions/session'
+import { canRead, hasCapability } from '@/extensions/session'
 import { EntityType } from '@/types'
 import { useInfoStore } from '@/stores/info'
 import { storeToRefs } from 'pinia'
@@ -121,7 +121,6 @@ const routeListConfig = reactive({
   filterSchema,
 })
 
-const canWrite = async () => mayWrite('route')
 const canRetrieve = async () => canRead('route')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

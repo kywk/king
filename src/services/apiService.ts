@@ -5,7 +5,7 @@ import axios, {
 } from 'axios'
 import { omitRateLimitingDefaults } from '@/extensions/plugins/rate-limiting'
 import { confirmWrite, reportUnknown, type Preview } from '@/extensions/confirmation'
-import { dirty, environment, environmentLabel, hasCapability, saving, session } from '@/extensions/session'
+import { dirty, environment, environmentLabel, hasCapability, mayWrite, mayWritePlugin, pluginScope, refreshCapabilities, saving, session } from '@/extensions/session'
 import { config } from 'config'
 
 const adminApiUrl = config.ADMIN_API_URL
@@ -27,10 +27,11 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
     const parts = path.split('/')
     const resource = parts[1] === 'schemas' ? parts[2] : parts[3] && parts[1] !== 'king-demo' ? parts[3] : parts[1]
     const method = request.method?.toUpperCase()
-    if (resource && !hasCapability(resource + '.read')) {
-      throw new Error('Access denied')
-    }
     if (method === 'GET') {
+      const action = parts[1] === 'schemas' ? 'get' : ['status', 'king-demo'].includes(resource) ? 'read' : parts.length % 2 ? 'get' : 'list'
+      if (resource && !hasCapability(resource + '.' + action)) {
+        throw new Error('Access denied')
+      }
       return dispatch(request)
     }
     request.headers.set('X-CSRF-Token', user.csrfToken)
@@ -60,9 +61,11 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
       }
     }
     if (method === 'POST' && /^\/schemas\/(services|routes|plugins)\/validate$/.test(path)) {
+      if (!mayWrite(resource.slice(0, -1))) throw new Error('Validation unavailable')
       return dispatch(request)
     }
-    if (saving.value || !hasCapability(resource + '.write') || url.search || !method) {
+    const action = method === 'POST' ? 'create' : method === 'PATCH' ? 'update' : method === 'DELETE' ? 'delete' : ''
+    if (saving.value || !action || url.search || !method) {
       throw new Error('Write unavailable')
     }
 
@@ -70,17 +73,23 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
     // plugin editor can still PATCH enabled alongside config and tags.
     const pluginToggle = method === 'PATCH' && refreshPluginList &&
       /^\/(?:(?:routes|services)\/[^/]+\/)?plugins\/[^/]+$/.test(path)
-    if (pluginToggle || (method === 'PATCH' && parts[1] === 'services' && parts.length === 3)) {
-      const row = JSON.parse(request.data)
-      if (row.id === parts[parts.length - 1] && typeof row.enabled === 'boolean') {
-        request.data = JSON.stringify({ enabled: row.enabled })
-      } else if (pluginToggle) {
-        throw new Error('Invalid plugin toggle')
-      }
-    }
-
     saving.value = true
     try {
+      if (await refreshCapabilities() || !hasCapability(resource + '.' + action)) {
+        throw new Error('Write unavailable')
+      }
+      const row = request.data && JSON.parse(request.data)
+      if (resource === 'plugins' && row?.name) {
+        const scope = row.route || parts[1] === 'routes' ? 'route' : row.service || parts[1] === 'services' ? 'service' : 'global'
+        if (!mayWritePlugin(row.name, action, scope)) throw new Error('Plugin unavailable')
+      }
+      if (pluginToggle || (method === 'PATCH' && parts[1] === 'services' && parts.length === 3)) {
+        if (row?.id === parts[parts.length - 1] && typeof row.enabled === 'boolean') {
+          request.data = JSON.stringify({ enabled: row.enabled })
+        } else if (pluginToggle) {
+          throw new Error('Invalid plugin toggle')
+        }
+      }
       if (target.isProduction) {
         const body = method === 'DELETE' ? undefined : JSON.parse(request.data)
         const { data } = await axios.post<Preview>('/api/environments/' + target.slug + '/previews',
@@ -112,11 +121,28 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshPlug
       saving.value = false
     }
   }
-  client.interceptors.response.use(undefined, (error) => {
-    if (error.response?.status === 401) {
+  client.interceptors.response.use((response) => {
+    // PluginSelect reads the Gateway root. Axios decodes JSON after the adapter.
+    const available = response.data?.plugins?.available_on_server
+    if (available) {
+      const scope = pluginScope(Object.fromEntries(new URLSearchParams(location.search)))
+      for (const name of Object.keys(available)) {
+        if (!mayWritePlugin(name, 'create', scope)) delete available[name]
+      }
+    }
+    return response
+  }, async (error) => {
+    if (error.response?.status === 401 || !session.value) {
       location.reload()
     }
-    return Promise.reject(error)
+    if ([403, 409].includes(error.response?.status)) {
+      try {
+        await refreshCapabilities()
+      } catch {
+        location.reload()
+      }
+    }
+    throw error
   })
   return client
 }

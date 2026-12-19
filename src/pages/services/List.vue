@@ -12,9 +12,9 @@
   <GatewayServiceList
     :cache-identifier="tableKey('services')"
     :config="serviceListConfig"
-    :can-create="canWrite"
-    :can-delete="canWrite"
-    :can-edit="canWrite"
+    :can-create="async () => hasCapability('services.create')"
+    :can-delete="async () => hasCapability('services.delete')"
+    :can-edit="async () => hasCapability('services.update')"
     :can-retrieve="canRetrieve"
     @copy:success="onCopySuccess"
     @copy:error="onCopyError"
@@ -31,7 +31,7 @@ import { useCopyEventHandlers } from '@/composables/useCopyEventHandlers'
 import { useToaster } from '@/composables/useToaster'
 import { useI18n } from '@/composables/useI18n'
 import { useDocsLink } from '@/composables/useDocsLink'
-import { canRead, mayWrite } from '@/extensions/session'
+import { canRead, hasCapability } from '@/extensions/session'
 import { EntityType } from '@/types'
 
 defineOptions({
@@ -88,7 +88,6 @@ const serviceListConfig = reactive({
   filterSchema,
 })
 
-const canWrite = async () => mayWrite('service')
 const canRetrieve = async () => canRead('service')
 
 const { onCopySuccess, onCopyError } = useCopyEventHandlers()

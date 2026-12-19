@@ -38,7 +38,7 @@ func readPluginLoaded(available any, name string) bool {
 
 func supportedGateway(obj readObject) bool {
 	cfg, _ := obj["configuration"].(readObject)
-	return obj["version"] == "3.9.5" && cfg["database"] == "postgres"
+	return obj["version"] == "3.9.5" && cfg["database"] == "postgres" && (cfg["role"] == nil || cfg["role"] == "traditional")
 }
 
 func manageablePlugins(obj readObject) []string {

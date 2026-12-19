@@ -4,7 +4,7 @@ import {
 
 import { config } from 'config'
 import { registry } from './extensions/registry'
-import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin } from './extensions/session'
+import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin, pluginScope } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [
   // overview page
@@ -431,8 +431,8 @@ router.beforeEach((to) => {
   const name = String(to.name)
   const reservedConsumerPath = to.meta.entity === 'consumer' && String(to.params.id).toLowerCase() === 'create'
   const consumerPlugin = ['plugin-select', 'plugin-create', 'plugin-edit'].includes(name) && !!to.query.consumerId
-  const unsupportedPlugin = (name === 'plugin-select' && !canCreatePlugin()) ||
-    (['plugin-create', 'plugin-edit'].includes(name) && !mayWritePlugin(String(to.params.pluginType)))
+  const unsupportedPlugin = (name === 'plugin-select' && !canCreatePlugin(pluginScope(to.query))) ||
+    (['plugin-create', 'plugin-edit'].includes(name) && !mayWritePlugin(String(to.params.pluginType), name === 'plugin-create' ? 'create' : 'update', pluginScope(to.query)))
   if (reservedConsumerPath || consumerPlugin || unsupportedPlugin || (!canOpen(name) && !registry.canOpen(name, hasCapability))) {
     return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
   }

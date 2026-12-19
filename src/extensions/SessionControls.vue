@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 import { KButton } from '@kong/kongponents'
-import { AccessError, dirty, readOnly, saving, environment, environmentLabel, environments, logout, pageSizes, savePageSize, session } from './session'
+import { AccessError, dirty, readOnly, rootUnavailable, saving, environment, environmentLabel, environments, logout, pageSizes, savePageSize, session } from './session'
 
 defineProps<{ entrance?: boolean }>()
 const compact = window.matchMedia('(max-width: 960px)')
@@ -79,6 +79,10 @@ function changeSize(event: Event) {
         {{ environmentLabel(env) }}
       </option>
     </select>
+    <span
+      v-if="rootUnavailable"
+      role="status"
+    >Gateway root information unavailable</span>
     <strong v-if="environment && readOnly">Read only</strong>
     <button
       v-if="narrow && !entrance"

@@ -2,7 +2,7 @@
   <PageHeader :title="t('entities.route.detail.title', { name: titleName })">
     <HeaderBackButton entity="route" />
     <HeaderEditButton
-      v-if="mayWrite('route')"
+      v-if="hasCapability('routes.update')"
       entity="route"
       :route-options="{ query: { serviceId } }"
     />
@@ -34,7 +34,7 @@ import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 import { useTabs } from '@/composables/useTabs'
 import { useListRedirect } from '@/composables/useListRedirect'
-import { canOpen, mayWrite } from '@/extensions/session'
+import { canOpen, hasCapability } from '@/extensions/session'
 import { apiService } from '@/services/apiService'
 
 defineOptions({

@@ -2,7 +2,7 @@
   <PageHeader :title="t('entities.service.detail.title', { name: titleName })">
     <HeaderBackButton entity="service" />
     <HeaderEditButton
-      v-if="mayWrite('service')"
+      v-if="hasCapability('services.update')"
       entity="service"
     />
   </PageHeader>
@@ -33,7 +33,7 @@ import { GatewayServiceConfigCard } from '@kong-ui-public/entities-gateway-servi
 import { useDetailGeneralConfig } from '@/composables/useDetailGeneralConfig'
 import { useI18n } from '@/composables/useI18n'
 import { useTabs } from '@/composables/useTabs'
-import { canOpen, mayWrite } from '@/extensions/session'
+import { canOpen, hasCapability } from '@/extensions/session'
 import { apiService } from '@/services/apiService'
 
 defineOptions({

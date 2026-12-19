@@ -17,7 +17,13 @@ func TestRateLimitingReopensAndPatchesOnlyLimit(t *testing.T) {
 			if got := readEntity("plugins", old)["config"]; !reflect.DeepEqual(got, want) {
 				t.Errorf("reopened config = %v, want %v", got, want)
 			}
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(old) }))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/schemas/plugins/rate-limiting" {
+					fmt.Fprint(w, `{"fields":[{"config":{"type":"record"}}]}`)
+					return
+				}
+				json.NewEncoder(w).Encode(old)
+			}))
 			defer server.Close()
 			body, _ := writeDecode([]byte(`{"config":{"minute":61}}`))
 			op := writeOperation{kind: "plugins", method: "PATCH", ref: "p1", body: body}

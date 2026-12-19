@@ -57,8 +57,14 @@ func main() {
 			return caps
 		},
 		Gateway: func(w http.ResponseWriter, r *http.Request, hash []byte, t store.TargetAccess) {
-			path := strings.TrimPrefix(r.URL.Path, "/api/environments/"+t.Slug+"/admin")
-			if strings.HasPrefix(path, "/king-demo/") && !slices.Contains(demo, t.Slug) {
+			enabled := slices.Contains(demo, t.Slug)
+			prefix := "/api/environments/" + t.Slug
+			if r.URL.Path == prefix+"/capabilities" {
+				writes.CapabilitiesHTTP(w, r, t, enabled)
+				return
+			}
+			path := strings.TrimPrefix(r.URL.Path, prefix+"/admin")
+			if strings.HasPrefix(path, "/king-demo/") && !enabled {
 				http.NotFound(w, r)
 				return
 			}
@@ -66,7 +72,7 @@ func main() {
 				gateway.Read(w, r, t)
 				return
 			}
-			writes.Write(w, r, hash, t, db, key)
+			writes.Write(w, r, hash, t, db, writes.PreviewKey(key, t.Slug, enabled))
 		},
 		Origin:       os.Getenv("KING_ORIGIN"),
 		Issuer:       os.Getenv("KING_OIDC_ISSUER"),

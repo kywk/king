@@ -1,0 +1,105 @@
+package gateway
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"king/backend/store"
+)
+
+type operation struct {
+	ID     string   `json:"id"`
+	Plugin string   `json:"plugin,omitempty"`
+	Scopes []string `json:"scopes,omitempty"`
+}
+
+type capabilityList struct {
+	Revision string `json:"revision"`
+	Scope    struct {
+		Environment string  `json:"environment"`
+		WorkspaceID *string `json:"workspaceId"`
+	} `json:"scope"`
+	Operations  []operation `json:"operations"`
+	Limitations []string    `json:"limitations"`
+}
+
+// Bind confirmations to the effective deployment policy as well as Target.Revision.
+func (p WritePolicy) PreviewKey(key []byte, slug string, demo bool) []byte {
+	mac := hmac.New(sha256.New, key)
+	_ = json.NewEncoder(mac).Encode([]any{"king.policy.v1", slug, p.Capabilities(slug), demo})
+	return mac.Sum(nil)
+}
+
+func pluginSchema(ctx context.Context, c writeClient, name string) writeObject {
+	res, err := c.call(ctx, "GET", "/schemas/plugins/"+name, nil, "")
+	fields, _ := res.data["fields"].([]any)
+	if err != nil || res.status != 200 || len(fields) == 0 || res.data["name"] != nil && res.data["name"] != name {
+		return nil
+	}
+	return res.data
+}
+
+// Target has already checked the active Administrator grant for this environment.
+func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t store.TargetAccess, demo bool) {
+	if r.URL.RawQuery != "" || r.URL.ForceQuery {
+		writeReadError(w, 400, "INVALID_REQUEST", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	c, err := writeNewClient(t)
+	var root writeResponse
+	if err == nil {
+		root, err = c.call(ctx, "GET", "/", nil, "")
+	}
+	out := capabilityList{Limitations: []string{}}
+	out.Scope.Environment = t.Slug
+	for _, kind := range []string{"services", "routes", "plugins", "consumers"} {
+		out.Operations = append(out.Operations, operation{ID: kind + ".list"}, operation{ID: kind + ".get"})
+	}
+	out.Operations = append(out.Operations, operation{ID: "status.read"})
+	if demo {
+		out.Operations = append(out.Operations, operation{ID: "king-demo.read"})
+	}
+	version, _ := root.data["version"].(string)
+	switch {
+	case err != nil || root.status != 200 || version == "":
+		out.Limitations = append(out.Limitations, "ROOT_UNAVAILABLE")
+	case !supportedGateway(root.data):
+		out.Limitations = append(out.Limitations, "UNSUPPORTED_GATEWAY")
+	default:
+		for _, kind := range writeKinds {
+			if !p.allows(t.Slug, kind) {
+				continue
+			}
+			add := func(name string, scopes ...string) {
+				for _, action := range []string{"create", "update", "delete"} {
+					out.Operations = append(out.Operations, operation{ID: kind + "." + action, Plugin: name, Scopes: scopes})
+				}
+			}
+			if kind != "plugins" {
+				add("")
+				continue
+			}
+			for _, name := range manageablePlugins(root.data) {
+				if pluginSchema(ctx, c, name) == nil {
+					if len(out.Limitations) == 0 {
+						out.Limitations = append(out.Limitations, "SCHEMA_UNAVAILABLE")
+					}
+					continue
+				}
+				add(name, "global", "route", "service")
+			}
+		}
+	}
+	digest := sha256.New()
+	_ = json.NewEncoder(digest).Encode([]any{t.Revision, p.Capabilities(t.Slug), out})
+	out.Revision = hex.EncodeToString(digest.Sum(nil))
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}

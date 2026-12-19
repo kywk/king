@@ -53,6 +53,7 @@ func (db *writeTestDB) RecordResult(_ context.Context, _, outcome string) error 
 
 func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	var writes atomic.Int32
+	var schemaChanged atomic.Bool
 	const old = `{"id":"p1","name":"king-demo","config":{"token":"private-old","message":"old","labels":["a"]}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-only" || r.Header.Get("X-King-Preview") != "" || r.Header.Get("Cookie") != "" {
@@ -60,6 +61,10 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 		}
 		if r.URL.Path == "/" {
 			fmt.Fprint(w, `{"version":"3.9.5","plugins":{"available_on_server":{"king-demo":true}},"configuration":{"database":"postgres"}}`)
+			return
+		}
+		if r.URL.Path == "/schemas/plugins/king-demo" {
+			fmt.Fprintf(w, `{"fields":[{"config":{"type":"record","required":%t}}]}`, schemaChanged.Load())
 			return
 		}
 		if r.Method == "GET" {
@@ -80,6 +85,7 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	defer server.Close()
 	t.Setenv("KING_TEST_WRITE", "test-only")
 	db := &writeTestDB{target: store.TargetAccess{Environment: store.Environment{Slug: "prod", IsProduction: true}, BaseURL: server.URL, SecretRef: "KING_TEST_WRITE"}}
+	demo := false
 	send := func(method, path, body, preview string, status int) writeObject {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/environments/"+db.target.Slug+path, strings.NewReader(body))
@@ -88,7 +94,8 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 		r.Header.Set("X-King-Preview", preview)
 		w := httptest.NewRecorder()
 		w.Header().Set("X-Request-Id", "test")
-		WritePolicy{environments: []string{db.target.Slug}}.Write(w, r, []byte("session"), db.target, db, []byte("key"))
+		policy := WritePolicy{environments: []string{db.target.Slug}}
+		policy.Write(w, r, []byte("session"), db.target, db, policy.PreviewKey([]byte("key"), db.target.Slug, demo))
 		if w.Code != status || strings.Contains(w.Body.String(), "private-") {
 			t.Fatalf("unexpected status %d or leaked token, expected %d", w.Code, status)
 		}
@@ -106,6 +113,12 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	}
 	send("PATCH", patch, `{"config":{"token":"private-other"}}`, changed["previewId"].(string), 409)
 	id := preview(body)["previewId"].(string)
+	demo = true
+	send("PATCH", patch, body, id, 409)
+	demo = false
+	schemaChanged.Store(true)
+	send("PATCH", patch, body, id, 409)
+	schemaChanged.Store(false)
 	db.target.Slug = "other"
 	send("PATCH", patch, body, id, 409)
 	db.target.Slug = "prod"
