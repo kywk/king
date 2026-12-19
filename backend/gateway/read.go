@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"king/backend/store"
 )
@@ -22,10 +20,6 @@ var (
 	readSize   = regexp.MustCompile(`^([1-9][0-9]{0,2}|1000)$`)
 	readOffset = regexp.MustCompile(`^[a-zA-Z0-9_+/=-]+$`)
 	readTags   = regexp.MustCompile(`^[a-zA-Z0-9_.:-]+([,/][a-zA-Z0-9_.:-]+)*$`)
-	readClient = &http.Client{
-		Timeout:       10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
 )
 
 type readOperation struct {
@@ -103,14 +97,6 @@ func readQuery(raw string) (url.Values, bool) {
 	return q, true
 }
 
-func readOrigin(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || strings.ContainsAny(raw, "?#") {
-		return false
-	}
-	return u.Scheme == "https" || u.Scheme == "http" && (net.ParseIP(u.Hostname()).IsLoopback() || u.Hostname() == "localhost")
-}
-
 type readObject = map[string]any
 
 // Read handles an authorized environment request. The caller checks CSRF for validation.
@@ -159,33 +145,20 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		return
 	}
 
-	secret := os.Getenv(target.SecretRef)
-	if !readOrigin(target.BaseURL) || strings.TrimSpace(secret) == "" {
+	client, err := newConnector(target)
+	if err != nil {
 		fail(502, "UPSTREAM_ERROR")
 		return
 	}
 	fetch := func(method, endpoint string, body []byte) (readObject, int) {
-		req, err := http.NewRequestWithContext(r.Context(), method, target.BaseURL+endpoint, bytes.NewReader(body))
-		if err != nil {
-			fail(502, "UPSTREAM_ERROR")
-			return nil, 0
-		}
-		req.Header.Set("Authorization", "Bearer "+secret)
-		if body != nil {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		resp, err := readClient.Do(req)
-		if err != nil {
-			if os.IsTimeout(err) {
-				fail(504, "UPSTREAM_TIMEOUT")
-			} else {
-				fail(502, "UPSTREAM_ERROR")
-			}
+		resp, failure := client.do(r.Context(), method, endpoint, body, "")
+		if failure != nil {
+			fail(failure.status, failure.code)
 			return nil, 0
 		}
 		defer resp.Body.Close()
 		status := resp.StatusCode
-		if status >= 300 && status < 400 || status == 401 || status == 403 || status >= 500 {
+		if status >= 300 && status < 400 || status >= 500 {
 			if status == 504 {
 				fail(504, "UPSTREAM_TIMEOUT")
 			} else {
@@ -214,7 +187,7 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 				code = "NOT_FOUND"
 			}
 			details := readErrorDetails(obj)
-			if !readSafe(details, secret, target.BaseURL) {
+			if !readSafe(details, client.secret, client.origin) {
 				details = nil
 			}
 			writeReadError(w, status, code, details)
@@ -248,8 +221,8 @@ func Read(w http.ResponseWriter, r *http.Request, target store.TargetAccess) {
 		w.WriteHeader(status)
 		return
 	}
-	result := op.project(obj, target.BaseURL, prefix)
-	if result == nil || !readSafe(result, secret, target.BaseURL) {
+	result := op.project(obj, client.base, prefix)
+	if result == nil || !readSafe(result, client.secret, client.origin) {
 		fail(502, "UPSTREAM_ERROR")
 		return
 	}

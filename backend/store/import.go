@@ -25,6 +25,7 @@ type Manifest struct {
 type EnvironmentSpec struct {
 	Slug, DisplayName, BaseURL, SecretRef string
 	IsProduction, Enabled                 *bool
+	Connection
 }
 type PrincipalSpec struct {
 	Subject, DisplayName string
@@ -34,7 +35,10 @@ type GrantSpec struct {
 	Subject, Slug, Role string
 	Revoked             *bool
 }
-type Target struct{ BaseURL, SecretRef string }
+type Target struct {
+	BaseURL, SecretRef string
+	Connection
+}
 type Policy struct {
 	Issuer  string
 	Targets map[string]Target
@@ -98,20 +102,20 @@ func checkValue(d *json.Decoder) error {
 	_, err = d.Token()
 	return err
 }
-func validURL(raw string, origin bool) bool {
+func validIssuer(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "?#") && (!origin || u.Path == "")
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "?#")
 }
 func present(v string) bool { return strings.TrimSpace(v) != "" && !strings.ContainsRune(v, 0) }
 
 func (m Manifest) validate(o ImportOptions) error {
-	if m.Version < 1 || !validURL(o.Policy.Issuer, false) || o.HasSecret == nil || !present(o.Actor) || len(m.Environments)+len(m.Principals)+len(m.Grants) == 0 {
+	if m.Version < 1 || !validIssuer(o.Policy.Issuer) || o.HasSecret == nil || !present(o.Actor) || len(m.Environments)+len(m.Principals)+len(m.Grants) == 0 {
 		return ErrManifest
 	}
 	slugs, subjects, bindings := map[string]bool{}, map[string]bool{}, map[[2]string]bool{}
 	for i, e := range m.Environments {
 		if slugs[e.Slug] || !slugPattern.MatchString(e.Slug) || !present(e.DisplayName) || e.IsProduction == nil || e.Enabled == nil ||
-			!validURL(e.BaseURL, true) || !secretPattern.MatchString(e.SecretRef) || o.Policy.Targets[e.Slug] != (Target{e.BaseURL, e.SecretRef}) || !o.HasSecret(e.SecretRef) {
+			!(Target{e.BaseURL, e.SecretRef, e.Connection}).approved(e.Slug, o) {
 			return fmt.Errorf("environment %d: %w", i, ErrManifest)
 		}
 		slugs[e.Slug] = true
@@ -156,7 +160,7 @@ func (s *Store) Import(ctx context.Context, m Manifest, o ImportOptions) ([]stri
 			return err
 		}
 		if m.Version == last && same {
-			return nil
+			return validateEnabledTargets(ctx, tx, o)
 		}
 		if m.Version != last+1 {
 			return ErrVersion
@@ -198,7 +202,7 @@ func (s *Store) Import(ctx context.Context, m Manifest, o ImportOptions) ([]stri
 func (m Manifest) syncEnvironments(ctx context.Context, tx pgx.Tx, o ImportOptions, changes *[]string) error {
 	for _, e := range m.Environments {
 		var old EnvironmentSpec
-		err := tx.QueryRow(ctx, "SELECT display_name,base_url,secret_ref,is_production,enabled FROM environment WHERE slug=$1", e.Slug).Scan(&old.DisplayName, &old.BaseURL, &old.SecretRef, &old.IsProduction, &old.Enabled)
+		err := tx.QueryRow(ctx, "SELECT display_name,base_url,secret_ref,is_production,enabled,auth_type,header_name,connection_version FROM environment WHERE slug=$1", e.Slug).Scan(&old.DisplayName, &old.BaseURL, &old.SecretRef, &old.IsProduction, &old.Enabled, &old.AuthType, &old.HeaderName, &old.ConnectionVersion)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			*changes = append(*changes, fmt.Sprintf("%s create production=%t enabled=%t", e.Slug, *e.IsProduction, *e.Enabled))
@@ -215,6 +219,12 @@ func (m Manifest) syncEnvironments(ctx context.Context, tx pgx.Tx, o ImportOptio
 			if old.SecretRef != e.SecretRef {
 				fields = append(fields, "secretRef")
 			}
+			if e.ConnectionVersion < old.ConnectionVersion {
+				return ErrVersion
+			}
+			if old.Connection != e.Connection {
+				fields = append(fields, "connection")
+			}
 			if *old.Enabled != *e.Enabled {
 				fields = append(fields, fmt.Sprintf("enabled=%t", *e.Enabled))
 			}
@@ -229,16 +239,20 @@ func (m Manifest) syncEnvironments(ctx context.Context, tx pgx.Tx, o ImportOptio
 			}
 			*changes = append(*changes, e.Slug+" update "+strings.Join(fields, ", "))
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO environment AS e(slug,display_name,base_url,secret_ref,is_production,enabled)
- VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(slug) DO UPDATE SET
- display_name=$2,base_url=$3,secret_ref=$4,is_production=$5,enabled=$6,revision=e.revision+1`, e.Slug, e.DisplayName, e.BaseURL, e.SecretRef, *e.IsProduction, *e.Enabled)
+		_, err = tx.Exec(ctx, `INSERT INTO environment AS e(slug,display_name,base_url,secret_ref,is_production,enabled,auth_type,header_name,connection_version)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(slug) DO UPDATE SET
+ display_name=$2,base_url=$3,secret_ref=$4,is_production=$5,enabled=$6,auth_type=$7,header_name=$8,connection_version=$9,revision=e.revision+1`, e.Slug, e.DisplayName, e.BaseURL, e.SecretRef, *e.IsProduction, *e.Enabled, e.AuthType, e.HeaderName, e.ConnectionVersion)
 		if err != nil {
 			return err
 		}
 	}
 
-	// A grant-only patch must not activate a target removed from deployment policy.
-	rows, err := tx.Query(ctx, "SELECT slug,base_url,secret_ref FROM environment WHERE enabled")
+	return validateEnabledTargets(ctx, tx, o)
+}
+
+// Recheck even for grant-only patches and idempotent imports.
+func validateEnabledTargets(ctx context.Context, tx pgx.Tx, o ImportOptions) error {
+	rows, err := tx.Query(ctx, "SELECT slug,base_url,secret_ref,auth_type,header_name,connection_version FROM environment WHERE enabled")
 	if err != nil {
 		return err
 	}
@@ -246,10 +260,10 @@ func (m Manifest) syncEnvironments(ctx context.Context, tx pgx.Tx, o ImportOptio
 	for rows.Next() {
 		var slug string
 		var target Target
-		if err := rows.Scan(&slug, &target.BaseURL, &target.SecretRef); err != nil {
+		if err := rows.Scan(&slug, &target.BaseURL, &target.SecretRef, &target.AuthType, &target.HeaderName, &target.ConnectionVersion); err != nil {
 			return err
 		}
-		if o.Policy.Targets[slug] != target || !o.HasSecret(target.SecretRef) {
+		if !target.approved(slug, o) {
 			return ErrManifest
 		}
 	}

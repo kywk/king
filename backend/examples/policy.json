@@ -3,6 +3,8 @@
   "targets": {
     "dev": {
       "baseURL": "https://dev.example.test",
+      "authType": "bearer",
+      "connectionVersion": 1,
       "secretRef": "KING_SECRET_DEV"
     }
   }

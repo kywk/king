@@ -43,7 +43,7 @@ func run() error {
 	if mode == "migrate" {
 		return db.Migrate(ctx)
 	}
-	opts := store.ImportOptions{Actor: os.Getenv("KING_IMPORT_ACTOR"), Apply: mode == "apply", ApproveProduction: *approve, HasSecret: func(k string) bool { return os.Getenv(k) != "" }}
+	opts := store.ImportOptions{Actor: os.Getenv("KING_IMPORT_ACTOR"), Apply: mode == "apply", ApproveProduction: *approve, HasSecret: func(k string) bool { return store.ValidCredential(os.Getenv(k)) }}
 	var m store.Manifest
 	for i, dst := range []any{&opts.Policy, &m} {
 		data, err := os.ReadFile(flag.Arg(i + 1))

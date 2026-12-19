@@ -21,7 +21,7 @@ func TestRateLimitingReopensAndPatchesOnlyLimit(t *testing.T) {
 			defer server.Close()
 			body, _ := writeDecode([]byte(`{"config":{"minute":61}}`))
 			op := writeOperation{kind: "plugins", method: "PATCH", ref: "p1", body: body}
-			plan, err := op.resolve(t.Context(), writeClient{base: server.URL})
+			plan, err := op.resolve(t.Context(), connector{base: server.URL, origin: server.URL, header: "Authorization", secret: "test-only"})
 			want["minute"] = json.Number("61")
 			if err != nil || !reflect.DeepEqual(body["config"], want) || len(plan.diff(op)) != 1 {
 				t.Fatalf("patch = %v, err = %v", body, err)
@@ -38,7 +38,7 @@ func TestRateLimitingBlocksCustomOrUnknownRedis(t *testing.T) {
 		}))
 		body, _ := writeDecode([]byte(`{"config":{"minute":61,"policy":"local"}}`))
 		op := writeOperation{kind: "plugins", method: "PATCH", ref: "p1", body: body}
-		_, err := op.resolve(t.Context(), writeClient{base: server.URL})
+		_, err := op.resolve(t.Context(), connector{base: server.URL, origin: server.URL, header: "Authorization", secret: "test-only"})
 		server.Close()
 		if err != writeInvalid {
 			t.Errorf("accepted existing %s", raw)
