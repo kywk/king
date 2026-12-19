@@ -59,6 +59,7 @@ x-bff-env: &bff-env
   KING_SECRET_PROD: ${PROD_ADMIN_REF:?}
   KING_IMPORT_ACTOR: local-interactive
   KING_WRITE_ENVIRONMENTS: dev,prod
+  KING_WRITE_RESOURCES: dev:services,dev:routes,dev:plugins,dev:consumers,dev:upstreams,dev:targets,prod:services,prod:routes,prod:plugins,prod:consumers,prod:upstreams,prod:targets
   KING_DEMO_ENVIRONMENTS: dev,prod
   KING_AUDIT_READ_ENVIRONMENTS: ${KING_AUDIT_READ_ENVIRONMENTS:-}
   KING_AUDIT_RECONCILE_ENVIRONMENTS: ${KING_AUDIT_RECONCILE_ENVIRONMENTS:-}

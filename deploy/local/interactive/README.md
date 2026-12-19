@@ -1,6 +1,8 @@
 # King 本機互動測試站
 
-使用 Docker Compose 專案 `king-local`，提供可持續操作的測試環境。Gateway 版本及 F1 測試資料沿用 [B1 實驗室](../README.md)，各套 PostgreSQL 資料卷及 Docker 網路獨立。King UI 與 Go BFF 依[既有發行 Dockerfile](../../release/README.md)建置，啟用 DEV 與模擬 PROD 的 Service、Route、Plugin 受控寫入。
+使用 Docker Compose 專案 `king-local`，提供可持續操作的測試環境。Gateway 版本及 F1 測試資料沿用 [B1 實驗室](../README.md)，各套 PostgreSQL 資料卷及 Docker 網路獨立。King UI 與 Go BFF 依[既有發行 Dockerfile](../../release/README.md)建置。
+
+OSS 互動站在 [Compose 設定](compose.yaml) 的 `KING_WRITE_RESOURCES` 為 DEV 與模擬 PROD 各自明列 `services`、`routes`、`plugins`、`consumers`、`upstreams`、`targets`。一般 Consumer 的憑證與 ACL 寫入沿用 `consumers`，仍須通過外掛與 schema 檢查。模擬 PROD 寫入須先預覽再確認。預設不開放 TLS、金鑰、Vault、Enterprise 或治理操作。
 
 ## 啟動及使用
 

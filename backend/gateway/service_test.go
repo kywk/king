@@ -23,6 +23,10 @@ func TestCreateRechecksPreviewID(t *testing.T) {
 }
 
 func checkCreatePreviewID(t *testing.T, resource, body string) {
+	policy, err := NewWritePolicy("prod", "prod:"+strings.TrimPrefix(resource, "/"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var occupied bool
 	var checked string
 	var writes int
@@ -65,7 +69,6 @@ func checkCreatePreviewID(t *testing.T, resource, body string) {
 		r.Header.Set("X-King-Preview", preview)
 		w := httptest.NewRecorder()
 		w.Header().Set("X-Request-Id", "test")
-		policy := WritePolicy{environments: []string{"prod"}}
 		policy.Write(w, r, []byte("session"), db.target, db, []byte("key"))
 		if w.Code != status {
 			t.Fatalf("got %d %s, want %d", w.Code, w.Body, status)

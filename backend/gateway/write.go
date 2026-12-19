@@ -62,7 +62,14 @@ func NewWritePolicy(environments, resources string) (WritePolicy, error) {
 }
 
 func (p WritePolicy) allows(slug, kind string) bool {
-	return slices.Contains(p.environments, slug) && (p.resources == nil && kind != groupKind && kind != "iam" && kind != "workspaces" && !tlsKind(kind) && !secretKind(kind) || p.resources[slug+":"+kind])
+	if !slices.Contains(p.environments, slug) {
+		return false
+	}
+	if p.resources == nil {
+		// Keep the original upgrade defaults independent of new write kinds.
+		return kind == "services" || kind == "routes" || kind == "plugins"
+	}
+	return p.resources[slug+":"+kind]
 }
 
 func (p WritePolicy) Capabilities(slug string) []string {
