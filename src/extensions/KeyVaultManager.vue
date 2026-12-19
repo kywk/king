@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { isCancel, isAxiosError } from 'axios'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { apiService } from '@/services/apiService'
-import ResourceDetail from './resources/ResourceDetail.vue'
+import { useRoute, useRouter } from 'vue-router'
+import { detailLink, validRecordId } from './resources/detailRoutes'
 import { hasCapability, saving } from './session'
 
 const labels = { keys: 'Keys', 'key-sets': 'Key Sets', vaults: 'Vaults' }
@@ -22,10 +23,21 @@ interface Page {
   data: Row[], offset?: string, next?: string
 }
 
-const kind = ref<Kind>('keys')
+const route = useRoute()
+const router = useRouter()
+const kind = computed<Kind>(() => {
+  const tab = route.query.tab
+  return tab === 'vaults' || tab === 'key-sets' ? tab : 'keys'
+})
+watch(kind, () => edit())
+
+function selectTab(tab: Kind) {
+  if (tab === kind.value) edit()
+  else router.push({ query: { tab } })
+}
+
 const empty = (): Record<Kind, Row[]> => ({ keys: [], 'key-sets': [], vaults: [] })
 const rows = ref(empty())
-const detailId = ref('')
 const editing = ref<Row | null>()
 const name = ref('')
 const parent = ref('')
@@ -161,18 +173,11 @@ async function change(remove?: Row) {
         :key="resource"
         :appearance="resource === kind ? 'primary' : 'secondary'"
         :disabled="busy"
-        @click="kind = resource; edit()"
+        @click="selectTab(resource)"
       >
         {{ label }}
       </KButton>
     </nav>
-    <ResourceDetail
-      v-if="detailId"
-      :kind="kind"
-      :record-id="detailId"
-      :label="labels[kind]"
-      @close="detailId = ''"
-    />
     <p
       v-if="error"
       role="alert"
@@ -333,10 +338,10 @@ async function change(remove?: Row) {
         </p>
         <nav>
           <KButton
-            v-if="can('get')"
+            v-if="can('get') && validRecordId(row.id)"
             appearance="secondary"
             :disabled="busy"
-            @click="detailId = row.id"
+            :to="detailLink(kind, row.id)"
           >
             View details
           </KButton>

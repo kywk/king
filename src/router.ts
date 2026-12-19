@@ -1,8 +1,9 @@
 import {
-  createRouter, createWebHistory, type RouteRecordRaw,
+  createRouter, createWebHistory, type RouteRecordRaw, type RouteLocationNormalized,
 } from 'vue-router'
 
 import { config } from 'config'
+import { detailKinds, details, type DetailKind } from './extensions/resources/detailRoutes'
 import { registry } from './extensions/activeRegistry'
 import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin, pluginScope } from './extensions/session'
 
@@ -333,13 +334,7 @@ const routes: Array<RouteRecordRaw> = [
     },
   },
   {
-    name: 'key-set-detail',
-    path: '/key-sets/:id',
-    component: () => import('@/pages/key-sets/Detail.vue'),
-    meta: {
-      entity: 'key-set',
-      title: 'View Key Set',
-    },
+    ...detailRoute('key-sets'),
     children: [
       {
         name: 'key-set-detail-keys',
@@ -365,75 +360,53 @@ const routes: Array<RouteRecordRaw> = [
   // },
 ]
 
-type EntityNameDefinition = { key: string, keyPlural?: string, capitalizedName?: string, capitalizedNamePlural?: string }
-
-type EntityName = string | EntityNameDefinition
-
-/**
- * Add other entity routes. Each of these entities should have and only have:
- * - a list page
- * - a create page
- * - an edit page
- * - and a detail page
- */
-const entities: EntityName[] = [
-  'certificate',
-  {
-    key: 'ca-certificate',
-    keyPlural: 'ca-certificates',
-    capitalizedName: 'CA Certificate',
-    capitalizedNamePlural: 'CA Certificates',
-  },
-  'vault',
-  'key',
-]
-
-entities.forEach((entityName: EntityName) => {
-  const entity = typeof entityName === 'string' ? { key: entityName } : entityName
-
-  entity.keyPlural = entity.keyPlural ?? `${entity.key}s`
-  entity.capitalizedName = entity.capitalizedName ?? `${entity.key.charAt(0).toUpperCase()}${entity.key.slice(1)}`.replace(/(-[a-z])/, ([_, letter]) => ` ${letter.toUpperCase()}`)
-  entity.capitalizedNamePlural = `${entity.capitalizedName}s`
+// Key Sets have explicit list and form routes above.
+detailKinds.filter(kind => kind !== 'key-sets').forEach(kind => {
+  const { entity, label } = details[kind]
+  const plural = entity + 's'
 
   routes.push(
     {
-      name: `${entity.key}-list`,
-      path: `/${entity.keyPlural}`,
-      component: () => import(`@/pages/${entity.keyPlural}/List.vue`),
+      name: `${entity}-list`,
+      path: `/${plural}`,
+      component: () => import(`@/pages/${plural}/List.vue`),
       meta: {
-        entity: entity.key,
-        title: `${entity.capitalizedNamePlural}`,
+        entity,
+        title: `${label}s`,
       },
     },
     {
-      name: `${entity.key}-create`,
-      path: `/${entity.keyPlural}/create`,
-      component: () => import(`@/pages/${entity.keyPlural}/Form.vue`),
+      name: `${entity}-create`,
+      path: `/${plural}/create`,
+      component: () => import(`@/pages/${plural}/Form.vue`),
       meta: {
-        entity: entity.key,
-        title: `Create ${entity.capitalizedName}`,
+        entity,
+        title: `Create ${label}`,
       },
     },
     {
-      name: `${entity.key}-edit`,
-      path: `/${entity.keyPlural}/:id/edit`,
-      component: () => import(`@/pages/${entity.keyPlural}/Form.vue`),
+      name: `${entity}-edit`,
+      path: `/${plural}/:id/edit`,
+      component: () => import(`@/pages/${plural}/Form.vue`),
       meta: {
-        entity: entity.key,
-        title: `Edit ${entity.capitalizedName}`,
+        entity,
+        title: `Edit ${label}`,
       },
     },
-    {
-      name: `${entity.key}-detail`,
-      path: `/${entity.keyPlural}/:id`,
-      component: () => import(`@/pages/${entity.keyPlural}/Detail.vue`),
-      meta: {
-        entity: entity.key,
-        title: `View ${entity.capitalizedName}`,
-      },
-    },
+    detailRoute(kind),
   )
 })
+
+function detailRoute(kind: DetailKind) {
+  const { entity, label, list } = details[kind]
+  return {
+    name: entity + '-detail',
+    path: '/' + entity + 's/:id',
+    component: () => import('@/extensions/resources/ResourceDetail.vue'),
+    props: (route: RouteLocationNormalized) => ({ kind, recordId: route.params.id }),
+    meta: { entity, title: 'View ' + label, list },
+  }
+}
 
 export const router = createRouter({
   history: createWebHistory(config.ADMIN_GUI_PATH),

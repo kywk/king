@@ -57,8 +57,8 @@ const sidebarItems = computed<Array<SidebarPrimaryItem>>(() => [
     active: route.meta?.entity === 'plugin',
   },
   { name: 'Consumer Groups', key: 'ConsumerGroups', to: { name: 'consumer-groups' }, active: route.name === 'consumer-groups' },
-  { name: 'Keys & Vaults', key: 'Secrets', to: { name: 'secrets' }, active: route.name === 'secrets' },
-  { name: 'TLS', key: 'TLS', to: { name: 'tls' }, active: route.name === 'tls' },
+  { name: 'Keys & Vaults', key: 'Secrets', to: { name: 'secrets' }, active: route.name === 'secrets' || route.meta.list === 'secrets' },
+  { name: 'TLS', key: 'TLS', to: { name: 'tls' }, active: route.name === 'tls' || route.meta.list === 'tls' },
   {
     name: 'Upstreams',
     to: { name: 'upstream-list' },

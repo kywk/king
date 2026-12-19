@@ -1,5 +1,6 @@
 import { computed, shallowRef } from 'vue'
-import { apiBase, workspaceId, workspaces } from './workspaces'
+import { detailKinds, details, validRecordId } from './resources/detailRoutes'
+import { apiBase, guiBase, workspaceId, workspaces } from './workspaces'
 import type { Info } from '@/stores/types'
 
 export const pageSizes = [10, 25, 50, 100]
@@ -121,6 +122,10 @@ export async function refreshCapabilities() {
   }
 }
 
+// Enterprise global administration runs outside the workspace router.
+const globalPath = location.pathname.slice(guiBase.length)
+export const globalCaId = globalPath.startsWith('ca-certificates/') ? globalPath.slice('ca-certificates/'.length) : ''
+
 export async function loadSession(): Promise<Info | undefined> {
   const user: Session = await (await request('/api/session')).json()
   if (user.role !== 'Administrator' || !user.userId || !user.displayName ||
@@ -144,7 +149,7 @@ export async function loadSession(): Promise<Info | undefined> {
   if (target.enterpriseWorkspaces) {
     workspaces.value = (await (await request('/api/environments/' + slug + '/workspaces')).json()).data
     if (workspaceId && !workspaces.value.some(row => row.id === workspaceId)) throw new AccessError(403)
-    if (!workspaceId && location.pathname !== '/' + slug + '/') throw new AccessError(403)
+    if (!workspaceId && location.pathname !== guiBase && !validRecordId(globalCaId)) throw new AccessError(403)
   } else if (workspaceId) {
     throw new AccessError(403)
   }
@@ -159,7 +164,10 @@ export async function loadSession(): Promise<Info | undefined> {
       }
     }
   })
-  if (target.enterpriseWorkspaces && !workspaceId) return
+  if (target.enterpriseWorkspaces && !workspaceId) {
+    if (globalCaId && !hasCapability('ca_certificates.get')) throw new AccessError(403)
+    return
+  }
   if (rootUnavailable.value) return {}
   const info: Info = await (await request(adminUrl())).json()
   if (typeof info.version !== 'string' || !info.version || !info.edition || !['community', 'enterprise'].includes(info.edition)) {
@@ -197,6 +205,10 @@ const routes = new Map<string, string[]>([
   ['upstream-detail-targets', ['upstreams.get', 'targets.list']],
   ['plugin-select', ['plugins.create']],
 ])
+for (const kind of detailKinds) {
+  if (workspaceId && kind === 'ca_certificates') continue
+  routes.set(details[kind].entity + '-detail', [kind + '.get'])
+}
 for (const entity of ['service', 'route', 'plugin', 'consumer']) {
   const resource = entity + 's'
   routes.set(entity + '-list', [resource + '.list'])

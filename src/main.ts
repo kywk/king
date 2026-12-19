@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { workspaceId } from './extensions/workspaces'
-import { AccessError, environment, loadSession } from './extensions/session'
+import { AccessError, environment, globalCaId, loadSession } from './extensions/session'
 import './styles/index'
 
 window.addEventListener('pageshow', (event) => {
@@ -14,6 +14,12 @@ async function bootstrap() {
   try {
     const info = await loadSession()
     if (environment.value?.enterpriseWorkspaces && !workspaceId) {
+      if (globalCaId) {
+        const { default: Detail } = await import('./extensions/resources/ResourceDetail.vue')
+        const props = { kind: 'ca_certificates', recordId: globalCaId, globalCa: true }
+        createApp(Detail, props).mount('#app')
+        return
+      }
       const { default: Workspaces } = await import('./extensions/WorkspaceManager.vue')
       createApp(Workspaces).mount('#app')
       return

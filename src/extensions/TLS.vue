@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { KButton, KCard } from '@kong/kongponents'
 import { isCancel, isAxiosError } from 'axios'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { apiService } from '@/services/apiService'
-import ResourceDetail from './resources/ResourceDetail.vue'
+import { useRoute, useRouter } from 'vue-router'
+import { detailLink, validRecordId } from './resources/detailRoutes'
+import { guiBase, workspaceId } from './workspaces'
 import { hasCapability, saving } from './session'
 
 const labels = { certificates: 'Certificates', ca_certificates: 'CA certificates', snis: 'SNIs' }
@@ -20,10 +22,23 @@ interface Page {
 }
 
 const props = defineProps<{ globalCa?: boolean }>()
-const visible = computed(() => (Object.keys(labels) as Kind[]).filter(key => hasCapability(key + '.list')))
-const kind = ref<Kind>(props.globalCa ? 'ca_certificates' : 'certificates')
+const visible = computed(() => (Object.keys(labels) as Kind[]).filter(key =>
+  (props.globalCa ? key === 'ca_certificates' : !workspaceId || key !== 'ca_certificates') && hasCapability(key + '.list')))
+const route = props.globalCa ? undefined : useRoute()
+const router = props.globalCa ? undefined : useRouter()
+const kind = computed<Kind>(() => {
+  if (props.globalCa) return 'ca_certificates'
+  const tab = route?.query.tab
+  return visible.value.find(key => key === tab) ?? 'certificates'
+})
+watch(kind, () => edit())
+
+function selectTab(tab: Kind) {
+  if (tab === kind.value) edit()
+  else router?.push({ query: { tab } })
+}
+
 const rows = ref<Record<Kind, Row[]>>({ certificates: [], ca_certificates: [], snis: [] })
-const detailId = ref('')
 const editing = ref<Row | null>()
 const name = ref('')
 const parent = ref('')
@@ -135,18 +150,11 @@ async function change(remove?: Row) {
         :key="resource"
         :appearance="resource === kind ? 'primary' : 'secondary'"
         :disabled="busy"
-        @click="kind = resource; edit()"
+        @click="selectTab(resource)"
       >
         {{ labels[resource] }}
       </KButton>
     </nav>
-    <ResourceDetail
-      v-if="detailId && kind !== 'snis'"
-      :kind="kind"
-      :record-id="detailId"
-      :label="labels[kind]"
-      @close="detailId = ''"
-    />
     <p
       v-if="error"
       role="alert"
@@ -277,10 +285,10 @@ async function change(remove?: Row) {
         </p>
         <nav>
           <KButton
-            v-if="kind !== 'snis' && can('get')"
+            v-if="kind !== 'snis' && can('get') && validRecordId(row.id)"
             appearance="secondary"
             :disabled="busy"
-            @click="detailId = row.id"
+            :to="globalCa ? guiBase + 'ca-certificates/' + row.id : detailLink(kind, row.id)"
           >
             View details
           </KButton>

@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { KButton } from '@kong/kongponents'
+import { computed, shallowRef, watch } from 'vue'
+import { KButton, KCard } from '@kong/kongponents'
 import { apiService } from '@/services/apiService'
 import ResourceFields from './ResourceFields.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import SessionControls from '../SessionControls.vue'
+import { canOpen, hasCapability } from '../session'
+import { guiBase } from '../workspaces'
+import { details, validRecordId, type DetailKind } from './detailRoutes'
 
 const props = defineProps<{
-  kind: 'certificates' | 'ca_certificates' | 'keys' | 'key-sets' | 'vaults'
+  kind: DetailKind
   recordId: string
-  label: string
+  globalCa?: boolean
 }>()
-defineEmits<{ close: [] }>()
 
 interface Detail {
   id: string
@@ -24,15 +28,24 @@ interface Detail {
   sample?: boolean
 }
 
-const dialog = ref<HTMLDialogElement>()
-const fields = ref<Record<string, string>>()
-const failed = ref(false)
+const fields = shallowRef<Record<string, string>>()
+const failed = shallowRef(false)
+const resource = computed(() => details[props.kind])
+const back = computed(() => {
+  if (props.globalCa) return guiBase
+  const name = resource.value.list
+  return canOpen(name) ? { name, query: { tab: props.kind } } : { name: 'overview' }
+})
 
-onMounted(async () => {
-  dialog.value?.showModal()
-  const { kind, recordId } = props
+watch([() => props.kind, () => props.recordId, () => hasCapability(props.kind + '.get')], async ([kind, recordId, allowed], _, onCleanup) => {
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  fields.value = undefined
+  failed.value = false
   try {
-    if (!/^[a-zA-Z0-9_~-][a-zA-Z0-9_.~-]{0,254}$/.test(recordId)) throw new Error()
+    if (!allowed || !validRecordId(recordId)) throw new Error()
     const { data } = await apiService.findRecord<Detail>(kind, recordId)
     if (data.id !== recordId) throw new Error()
 
@@ -57,53 +70,54 @@ onMounted(async () => {
       }
     }
     values.Tags = data.tags?.join(', ') || '—'
-    fields.value = values
+    if (!Object.values(values).every(value => typeof value === 'string')) throw new Error()
+    if (active) fields.value = values
   } catch {
-    failed.value = true
+    if (active) failed.value = true
   }
-})
+}, { immediate: true })
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    aria-labelledby="resource-detail-title"
-    @close="$emit('close')"
-  >
-    <h2 id="resource-detail-title">
-      {{ label }} · Details
-    </h2>
-    <ResourceFields
-      v-if="fields"
-      :fields="fields"
+  <main :class="{ 'global-ca': globalCa }">
+    <SessionControls
+      v-if="globalCa"
+      entrance
     />
-    <p
-      v-else-if="failed"
-      role="alert"
-    >
-      Unable to load details. Check access and refresh the list.
-    </p>
-    <p
-      v-else
-      role="status"
-    >
-      Loading…
-    </p>
-    <KButton @click="dialog?.close()">
-      Back to list
-    </KButton>
-  </dialog>
+    <PageHeader :title="resource.label + ' · Details'">
+      <KButton
+        appearance="tertiary"
+        data-testid="header-back-button"
+        :to="back"
+      >
+        {{ globalCa || canOpen(resource.list) ? 'Back to list' : 'Back to overview' }}
+      </KButton>
+    </PageHeader>
+    <KCard title="Configuration">
+      <ResourceFields
+        v-if="fields"
+        :fields="fields"
+      />
+      <p
+        v-else-if="failed"
+        role="alert"
+      >
+        Unable to load details. Check access and refresh the list.
+      </p>
+      <p
+        v-else
+        role="status"
+      >
+        Loading…
+      </p>
+    </KCard>
+  </main>
 </template>
 
 <style scoped lang="scss">
-dialog {
-  width: min(36rem, 90vw);
-  border: 0;
-  border-radius: $kui-border-radius-30;
+.global-ca {
+  max-width: 800px;
+  margin: 4vh auto;
   padding: $kui-space-70;
-
-  &::backdrop {
-    background: rgb(0 0 0 / 40%);
-  }
 }
 </style>
