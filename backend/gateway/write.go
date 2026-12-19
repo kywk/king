@@ -32,13 +32,13 @@ var (
 
 type writeOperation struct {
 	method, path, kind, ref, parent, parentRef string
-	serviceID                                  string
+	generatedID                                string
 	body                                       writeObject
 	submitted                                  json.RawMessage
-	preview, production                        bool
+	preview, requirePreview                    bool
 }
 
-var writeKinds = []string{"services", "routes", "plugins"}
+var writeKinds = []string{"services", "routes", "plugins", "certificates", "ca_certificates", "snis"}
 
 type WritePolicy struct {
 	environments []string
@@ -62,7 +62,7 @@ func NewWritePolicy(environments, resources string) (WritePolicy, error) {
 }
 
 func (p WritePolicy) allows(slug, kind string) bool {
-	return slices.Contains(p.environments, slug) && (p.resources == nil || p.resources[slug+":"+kind])
+	return slices.Contains(p.environments, slug) && (p.resources == nil && !tlsKind(kind) || p.resources[slug+":"+kind])
 }
 
 func (p WritePolicy) Capabilities(slug string) []string {
@@ -76,7 +76,7 @@ func (p WritePolicy) Capabilities(slug string) []string {
 }
 
 func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOperation, error) {
-	op := writeOperation{production: t.IsProduction}
+	op := writeOperation{requirePreview: t.IsProduction}
 	if !slices.Contains(p.environments, t.Slug) {
 		return op, store.ErrForbidden
 	}
@@ -93,7 +93,7 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	op.preview = u.Path == prefix+"/previews"
 	op.method = r.Method
 	if op.preview {
-		if !t.IsProduction || r.Method != "POST" {
+		if r.Method != "POST" {
 			return op, writeInvalid
 		}
 	} else {
@@ -170,11 +170,16 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	if !p.allows(t.Slug, op.kind) {
 		return op, store.ErrForbidden
 	}
+	if tlsKind(op.kind) {
+		op.requirePreview = true
+	} else if op.preview && !t.IsProduction {
+		return op, writeInvalid
+	}
 	if !op.preview {
-		if !t.IsProduction && (r.Header.Get("X-King-Preview") != "" || r.Header.Get("X-King-Delete-Target") != "") {
+		if !op.requirePreview && (r.Header.Get("X-King-Preview") != "" || r.Header.Get("X-King-Delete-Target") != "") {
 			return op, writeConflict
 		}
-		if t.IsProduction && (r.Header.Get("X-King-Preview") == "" || op.method == "DELETE" && r.Header.Get("X-King-Delete-Target") == "") {
+		if op.requirePreview && (r.Header.Get("X-King-Preview") == "" || op.method == "DELETE" && r.Header.Get("X-King-Delete-Target") == "") {
 			return op, writeConfirmation
 		}
 	}
@@ -215,7 +220,7 @@ func (c connector) call(ctx context.Context, method, path string, body writeObje
 	}
 	out.data, _ = writeDecode(raw)
 	// The internal root inventory may contain the admin origin and TLS configuration.
-	if path != "/" && !readSafe(out.data, c.secret, c.origin) {
+	if path != "/" && !safeAdminResponse(path, out.data, c) {
 		return out, writeUpstream
 	}
 	if out.status >= 400 && out.status < 500 && out.status != 408 {
@@ -305,7 +310,7 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 	if err != nil {
 		return result, err
 	}
-	if id == "" || target.IsProduction && len(key) == 0 {
+	if id == "" || op.requirePreview && len(key) == 0 {
 		return result, &writeError{503, "AUDIT_UNAVAILABLE"}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -331,11 +336,11 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if op.preview {
 			previewID = writePreviewID()
 		}
-		if op.kind == "services" && op.method == "POST" && op.body["name"] == nil {
-			if !target.IsProduction {
+		if op.method == "POST" && (tlsKind(op.kind) || op.kind == "services" && op.body["name"] == nil) {
+			if !op.requirePreview {
 				previewID = writePreviewID()
 			}
-			op.serviceID = newServiceID(previewID)
+			op.generatedID = newServiceID(previewID)
 		}
 		plan, e := op.resolve(ctx, client)
 		if e != nil {
@@ -355,9 +360,9 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 				return &writeError{http.StatusForbidden, "UNSUPPORTED_PLUGIN"}
 			}
 		}
-		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision}
+		auth := store.Write{TokenHash: tokenHash, Slug: target.Slug, Revision: target.Revision, RequirePreview: tlsKind(op.kind)}
 		var proof *store.Proof
-		if target.IsProduction {
+		if op.requirePreview {
 			proof = plan.proof(key, previewID, auth, op, client.secret)
 			if op.preview {
 				expiry, e := db.SavePreview(ctx, auth, *proof)
@@ -365,6 +370,9 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 					return e
 				}
 				result = writeResponse{status: 200, data: writeObject{"previewId": previewID, "expiresAt": expiry.UTC(), "diff": plan.diff(op)}}
+				if tlsKind(op.kind) {
+					result.data["tlsImpact"] = readFields(plan.scope, "certificate references blocked")
+				}
 				if op.method == "DELETE" {
 					result.data["deleteTarget"] = plan.id
 				}
@@ -375,6 +383,9 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 			}
 		}
 
+		if plan.scope["blocked"] == true {
+			return &writeError{409, "TLS_IN_USE"}
+		}
 		result, e = op.submit(ctx, id, db, client, plan, auth, proof)
 		return e
 	})
@@ -396,7 +407,7 @@ func (op writeOperation) submit(ctx context.Context, id string, db writeStore, c
 	case result.status >= 400:
 		outcome = "failed"
 	case result.status == 204 && op.method != "DELETE",
-		result.status != 204 && (!writeIdentifier(result.data["id"]) || (op.ref != "" || op.serviceID != "") && result.data["id"] != plan.id), result.status == 202:
+		result.status != 204 && (!writeIdentifier(result.data["id"]) || (op.ref != "" || op.generatedID != "") && result.data["id"] != plan.id), result.status == 202:
 		outcome = "unknown"
 	default:
 		result.data = writeProject(op.kind, result.data)

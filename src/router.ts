@@ -7,6 +7,7 @@ import { registry } from './extensions/registry'
 import { canOpen, hasCapability, mayWritePlugin, canCreatePlugin, pluginScope } from './extensions/session'
 
 const routes: Array<RouteRecordRaw> = [
+  { name: 'tls', path: '/tls', component: () => import('@/extensions/TLS.vue'), meta: { title: 'TLS' } },
   // overview page
   {
     name: 'overview',

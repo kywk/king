@@ -170,6 +170,7 @@ export async function logout() {
 }
 
 const routes = new Map<string, string[]>([
+  ['tls', ['certificates.list', 'ca_certificates.list', 'snis.list']],
   ['overview', []], ['not-found', []],
   ['plugin-select', ['plugins.create']],
 ])

@@ -54,6 +54,7 @@ const sidebarItems = computed<Array<SidebarPrimaryItem>>(() => [
     key: 'Plugins',
     active: route.meta?.entity === 'plugin',
   },
+  { name: 'TLS', key: 'TLS', to: { name: 'tls' }, active: route.name === 'tls' },
   ...registry.resources.map(({ key, name, title }) => ({
     key,
     name: title,

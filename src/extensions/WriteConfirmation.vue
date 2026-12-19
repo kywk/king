@@ -19,6 +19,14 @@
         role="region"
         tabindex="0"
       >
+        <template v-if="write.preview.tlsImpact">
+          <p v-if="write.preview.tlsImpact.certificate">
+            Target certificate <code>{{ formatValue(write.preview.tlsImpact.certificate) }}</code>
+          </p>
+          <p v-if="write.preview.tlsImpact.references">
+            Referenced by <code>{{ write.preview.tlsImpact.references.join(', ') || 'None' }}</code>
+          </p>
+        </template>
         <table v-if="write.preview.diff.length">
           <thead>
             <tr>
@@ -56,6 +64,12 @@
         role="alert"
       >
         Preview expired. Cancel and review again.
+      </p>
+      <p
+        v-else-if="write.preview.tlsImpact?.blocked"
+        role="alert"
+      >
+        Remove the listed references before deleting this certificate.
       </p>
       <template v-else-if="deleting">
         <p
@@ -120,13 +134,14 @@ const emit = defineEmits<{ finish: [confirmed: boolean] }>()
 const dialog = ref<HTMLDialogElement>()
 const typedId = ref('')
 const operations = { add: 'Add', remove: 'Remove', replace: 'Replace' }
-const title = props.write ? 'Review production changes' : 'Outcome unknown. Do not retry.'
+const title = !props.write ? 'Outcome unknown. Do not retry.'
+  : props.write.preview.tlsImpact ? 'Review TLS changes' : 'Review production changes'
 const deleting = props.write?.method === 'DELETE'
 const target = props.write?.preview.deleteTarget
 const validTarget = typeof target === 'string' && /^[!-~]+$/.test(target)
 const deadline = Date.parse(props.write?.preview.expiresAt ?? '')
 const expired = ref(!(deadline > Date.now()))
-const canConfirm = computed(() => !expired.value && (!deleting || (validTarget && typedId.value === target)))
+const canConfirm = computed(() => !props.write?.preview.tlsImpact?.blocked && !expired.value && (!deleting || (validTarget && typedId.value === target)))
 const idMismatch = computed(() => typedId.value.length > 0 && typedId.value !== target)
 let timer: number | undefined
 

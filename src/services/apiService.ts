@@ -93,7 +93,7 @@ export function createAdminClient(options: CreateAxiosDefaults = {}, refreshList
           throw new Error('Invalid list toggle')
         }
       }
-      if (target.isProduction) {
+      if (target.isProduction || ['certificates', 'ca_certificates', 'snis'].includes(resource)) {
         const body = method === 'DELETE' ? undefined : JSON.parse(request.data)
         const { data } = await axios.post<Preview>('/api/environments/' + target.slug + '/previews',
           { method, path, body },
