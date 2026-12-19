@@ -189,6 +189,9 @@ func (op writeOperation) validate(before writeObject) bool {
 	if op.kind == "plugins" && (writeConfigs[name] == nil || before["consumer_group"] != nil) {
 		return false
 	}
+	if op.kind == "plugins" && op.method == "POST" && !validProvisioning(name, op.body) {
+		return false
+	}
 	for k, v := range op.body {
 		if op.kind == "plugins" && k == "config" {
 			cfg, ok := v.(writeObject)
@@ -237,6 +240,9 @@ func writeProject(kind string, obj writeObject) writeObject {
 	if tlsKind(kind) {
 		return tlsProject(kind, obj)
 	}
+	if spec, ok := credentials[kind]; ok {
+		return credentialProjection(spec, obj)
+	}
 	out := writeObject{}
 	for k, check := range writeFields[kind] {
 		if v, ok := obj[k]; ok && check(v) && k != "headers" {
@@ -251,7 +257,7 @@ func writeProject(kind string, obj writeObject) writeObject {
 		if cfg, ok := obj["config"].(writeObject); ok {
 			safe := writeObject{}
 			for k, check := range writeConfigs[name] {
-				if v, ok := cfg[k]; ok && k != "token" && check(v) {
+				if v, ok := cfg[k]; ok && !privateField(k) && check(v) {
 					safe[k] = v
 				}
 			}

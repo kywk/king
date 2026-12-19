@@ -72,6 +72,9 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 	if trafficKind(op.kind) {
 		return op.trafficPlan(ctx, c)
 	}
+	if spec, ok := credentials[op.kind]; ok {
+		return op.resolveCredential(ctx, c, spec)
+	}
 	plan := writePlan{path: "/" + op.kind, scope: writeObject{}}
 	if op.ref != "" {
 		res, err := c.lookup(ctx, op.kind, op.ref, false)
@@ -307,7 +310,7 @@ func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
 	if tlsKind(op.kind) && k == "cert" {
 		return tlsMetadata(v)
 	}
-	if k == "key" || k == "jwk" || k == "pem" || op.kind == "vaults" && k == "config" {
+	if privateField(k) || k == "jwk" || k == "pem" || op.kind == "vaults" && k == "config" {
 		return "[REDACTED]"
 	}
 	check := writeFields[op.kind][k]
@@ -317,7 +320,7 @@ func (p writePlan) visible(op writeOperation, prefix, k string, v any) any {
 	if prefix == "/config" {
 		check = writeConfigs[writePluginName(op.body, p.before)][k]
 	}
-	if k == "token" || (k == "headers" && prefix != "/config") || check == nil || !check(v) {
+	if (k == "headers" && prefix != "/config") || check == nil || !check(v) {
 		return "[REDACTED]"
 	}
 	return v

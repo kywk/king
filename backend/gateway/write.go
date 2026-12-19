@@ -147,15 +147,20 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 			return op, writeInvalid
 		}
 	}
+	nestedCredential := credentialPath(parts)
 	if len(parts) >= 3 {
 		op.parent, op.parentRef = parts[0], parts[1]
 		parts = parts[2:]
-		if !(op.parent == "upstreams" && parts[0] == "targets" || op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") || (op.parent == "routes" || op.parent == "consumers") && parts[0] == "plugins") {
+		allowed := nestedCredential ||
+			op.parent == "upstreams" && parts[0] == "targets" ||
+			op.parent == "services" && (parts[0] == "routes" || parts[0] == "plugins") ||
+			(op.parent == "routes" || op.parent == "consumers") && parts[0] == "plugins"
+		if !allowed {
 			return op, writeInvalid
 		}
 	}
 	op.kind = parts[0]
-	if op.kind == "targets" && op.parent != "upstreams" || !slices.Contains(writeKinds, op.kind) {
+	if op.kind == "targets" && op.parent != "upstreams" || !nestedCredential && !slices.Contains(writeKinds, op.kind) {
 		return op, writeInvalid
 	}
 	switch op.method {
@@ -176,7 +181,11 @@ func (p WritePolicy) writeParse(r *http.Request, t store.TargetAccess) (writeOpe
 	default:
 		return op, writeInvalid
 	}
-	if !p.allows(t.Slug, op.kind) {
+	permission := op.kind
+	if nestedCredential {
+		permission = "consumers"
+	}
+	if !p.allows(t.Slug, permission) {
 		return op, store.ErrForbidden
 	}
 	if tlsKind(op.kind) || secretKind(op.kind) {
@@ -348,7 +357,14 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if op.preview {
 			previewID = writePreviewID()
 		}
-		if op.method == "POST" && (tlsKind(op.kind) || secretKind(op.kind) || op.kind == "consumers" || op.kind == "services" && op.body["name"] == nil) {
+		spec, credential := credentials[op.kind]
+		if credential {
+			plugins, _ := root.data["plugins"].(writeObject)
+			if !readPluginLoaded(plugins["available_on_server"], spec.plugin) {
+				return &writeError{403, "UNSUPPORTED_PLUGIN"}
+			}
+		}
+		if op.method == "POST" && (credential || tlsKind(op.kind) || secretKind(op.kind) || op.kind == "consumers" || op.kind == "services" && op.body["name"] == nil) {
 			if !op.requirePreview {
 				previewID = writePreviewID()
 			}

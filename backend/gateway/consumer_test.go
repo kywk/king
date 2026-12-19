@@ -12,12 +12,21 @@ import (
 )
 
 func TestConsumerIdentityAndPluginScope(t *testing.T) {
+	parent := newCreateID("consumers", t.Name())
+	path := "/consumers/" + parent + "/key-auth"
 	const existing = `{"id":"c","username":"first","custom_id":"external","credentials":["hidden"]}`
 	const plugin = `{"id":"p","name":"rate-limiting","consumer":{"id":"c"},"config":{"minute":60}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /":
-			fmt.Fprint(w, `{"version":"3.9.5","configuration":{"database":"postgres"},"plugins":{"available_on_server":{"rate-limiting":true}}}`)
+			fmt.Fprint(w, `{"version":"3.9.5","configuration":{"database":"postgres"},"plugins":{"available_on_server":{"rate-limiting":true,"key-auth":true}}}`)
+		case "GET /consumers/" + parent:
+			fmt.Fprintf(w, `{"id":%q}`, parent)
+		case "GET /schemas/plugins/key-auth":
+			fmt.Fprint(w, `{"fields":[{"config":{"type":"record"}}]}`)
+		case "GET " + path, "GET /certificates/missing", "GET /keys/missing":
+			w.WriteHeader(404)
+			fmt.Fprint(w, `{"code":"hidden"}`)
 		case "GET /consumers":
 			if r.URL.Query().Get("offset") == "" {
 				fmt.Fprint(w, `{"data":[],"offset":"next","next":"/consumers?offset=next"}`)
@@ -34,7 +43,7 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 			fmt.Fprint(w, plugin)
 		case "GET /schemas/plugins/rate-limiting":
 			fmt.Fprint(w, `{"fields":[{"config":{"type":"record","fields":[{"limit_by":{"one_of":["consumer"]}}]}}]}`)
-		case "POST /consumers", "PATCH /consumers/c", "POST /consumers/c/plugins":
+		case "POST " + path, "POST /consumers", "PATCH /consumers/c", "POST /consumers/c/plugins":
 			var body writeObject
 			if json.NewDecoder(r.Body).Decode(&body) != nil {
 				t.Error("missing body")
@@ -77,6 +86,13 @@ func TestConsumerIdentityAndPluginScope(t *testing.T) {
 		if w.Code != status || !strings.Contains(w.Body.String(), want) || strings.Contains(w.Body.String(), "hidden") {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
 		}
+	}
+	send("POST", path, `{"key":"hidden"}`, 200, `"id":`)
+	if db.intent.RequestID != "fixture" || db.intent.Action != "key-auth.post" || !credentialID.MatchString(db.intent.ResourceID) || db.outcome != "succeeded" {
+		t.Fatal("unexpected credential audit record")
+	}
+	for _, missing := range []string{path, "/certificates/missing", "/keys/missing"} {
+		send("GET", missing, "", 404, "NOT_FOUND")
 	}
 	send("GET", "/consumers/external", "", 200, `"id":"c"`)
 	for _, body := range []string{`{"username":"new"}`, `{"custom_id":"new"}`, `{"username":"new","custom_id":"new"}`} {

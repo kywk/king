@@ -34,10 +34,10 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 						w.WriteHeader(403)
 						return
 					}
-					fmt.Fprintf(w, `{"version":%q,"configuration":{"database":%q,"role":%q},"plugins":{"available_on_server":{"cors":%t,"unknown":true}}}`, tc.version, tc.database, tc.role, tc.loaded)
+					fmt.Fprintf(w, `{"version":%q,"configuration":{"database":%q,"role":%q},"plugins":{"available_on_server":{"cors":%t,"key-auth":%t,"unknown":true}}}`, tc.version, tc.database, tc.role, tc.loaded, tc.loaded)
 					return
 				}
-				if !tc.writable || !tc.loaded || r.URL.Path != "/schemas/plugins/cors" {
+				if !tc.writable || !tc.loaded || (r.URL.Path != "/schemas/plugins/cors" && r.URL.Path != "/schemas/plugins/key-auth") {
 					t.Errorf("unexpected probe %s", r.URL.Path)
 				}
 				if !tc.schema {
@@ -61,7 +61,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 			ids := map[string]bool{}
 			for _, op := range result.Operations {
 				ids[op.ID] = true
-				if op.ID == "plugins.create" && (op.Plugin != "cors" || !slices.Equal(op.Scopes, []string{"global", "route", "service"})) {
+				if op.ID == "plugins.create" && ((op.Plugin != "cors" && op.Plugin != "key-auth") || !slices.Equal(op.Scopes, []string{"global", "route", "service"})) {
 					t.Fatal(op)
 				}
 			}
@@ -74,6 +74,9 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 				if ids[id] != tc.writable {
 					t.Errorf("%s = %t, want %t", id, ids[id], tc.writable)
 				}
+			}
+			if !ids["health.list"] || !ids["status.read"] || ids["key-auth.list"] != tc.loaded || ids["key-auth.get"] != tc.loaded || ids["key-auth.create"] != tc.plugins {
+				t.Fatal(result)
 			}
 			if ids["routes.create"] || ids["upstreams.update"] || ids["targets.create"] || ids["snis.delete"] || ids["king-demo.read"] || ids["plugins.create"] != tc.plugins || (tc.limitation != "" && !slices.Contains(result.Limitations, tc.limitation)) {
 				t.Fatal(result)

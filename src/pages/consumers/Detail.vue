@@ -20,6 +20,11 @@
         :config="consumerDetailConfig"
         @fetch:success="onFetchSuccess"
       />
+      <ConsumerAuthPanel
+        v-if="consumer?.id === id"
+        :key="'credentials-' + id"
+        :consumer="id"
+      />
     </template>
     <template #plugins>
       <router-view />
@@ -28,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import ConsumerAuthPanel from '@/extensions/ConsumerAuthPanel.vue'
 import { computed, ref, watch } from 'vue'
 import { canOpen, mayWrite } from '@/extensions/session'
 import { useTabs } from '@/composables/useTabs'

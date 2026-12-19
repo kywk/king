@@ -1,4 +1,4 @@
-import type { Component } from 'vue'
+import { defineAsyncComponent, type Component } from 'vue'
 import type { Router } from 'vue-router'
 import type { apiService } from '@/services/apiService'
 import { demoPlugin } from './plugins/king-demo'
@@ -72,4 +72,8 @@ export function createRegistry(resources: Resource[], plugins: PluginExtension[]
   }
 }
 
-export const registry = createRegistry([status, kingDemo], [demoPlugin])
+export const registry = createRegistry([status, kingDemo], [demoPlugin, {
+  pluginType: 'oauth2',
+  docsLink: 'https://docs.konghq.com/hub/kong-inc/oauth2/',
+  form: defineAsyncComponent(() => import('./plugins/OAuth2Form.vue')),
+}])

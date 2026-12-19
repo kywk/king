@@ -17,6 +17,7 @@ import (
 )
 
 type writeTestDB struct {
+	intent  store.Intent
 	target  store.TargetAccess
 	saved   *store.Proof
 	fail    string
@@ -33,7 +34,8 @@ func (db *writeTestDB) SavePreview(_ context.Context, _ store.Write, p store.Pro
 	db.saved = &p
 	return time.Now().Add(120 * time.Second), nil
 }
-func (db *writeTestDB) BeginWrite(_ context.Context, _ store.Write, p *store.Proof, _ store.Intent) error {
+func (db *writeTestDB) BeginWrite(_ context.Context, _ store.Write, p *store.Proof, intent store.Intent) error {
+	db.intent = intent
 	if db.fail == "intent" {
 		return errors.New("unavailable")
 	}
