@@ -2,7 +2,7 @@
 
 **2026-12-20**　[本機交付與驗收界線](delivery-replacement.md) · [OSS 逐項差異](parity-delta.md) · [外掛實測](t18-01-evidence.md) · [IAM 讀寫限制](../api/iam.md)
 
-後續先取得授權的非正式 Enterprise 測試環境，重驗 B19、B20 與工作區稽核。OSS 另依現場需要補外掛類型，由[驗收矩陣](replacement-acceptance.md)逐筆留證。正式接管仍需 B21 的公司回退演練及核准。下文保留開工前快照。
+先看 [Wave 1 五種資源詳情與後續分工](wave1.md)。OSS 接續逐類驗外掛及回退，依[驗收矩陣](replacement-acceptance.md)留證。Enterprise 待授權非正式環境重驗 B19、B20 與工作區稽核。正式接管仍需 B21 的公司回退演練及核准。下文保留開工前快照。
 
 > **2026-12-19 補充**　下文為 12 月 13 日交接快照。接手官方後臺還原工作請先看[操作缺口與優先順序](official-coverage.md)及[畫面與驗收證據](official-evidence.md)。本機互動站已補驗模擬 PROD 的 Service 確認建立與刪除，H1 仍有未驗情境。尚未放行公司上線。
 
