@@ -64,7 +64,9 @@ func (p WritePolicy) CapabilitiesHTTP(w http.ResponseWriter, r *http.Request, t 
 	}
 	out.addCredentialReads(root.data)
 	out.Operations = append(out.Operations, operation{ID: "status.read"}, operation{ID: "health.list"})
-	if demo {
+	if !demo {
+		removeDemo(root.data)
+	} else {
 		out.Operations = append(out.Operations, operation{ID: "king-demo.read"})
 	}
 	version, _ := root.data["version"].(string)

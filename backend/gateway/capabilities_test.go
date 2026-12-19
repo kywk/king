@@ -34,7 +34,7 @@ func TestCapabilitiesIntersectPolicyAndGateway(t *testing.T) {
 						w.WriteHeader(403)
 						return
 					}
-					fmt.Fprintf(w, `{"version":%q,"configuration":{"database":%q,"role":%q},"plugins":{"available_on_server":{"cors":%t,"key-auth":%t,"unknown":true}}}`, tc.version, tc.database, tc.role, tc.loaded, tc.loaded)
+					fmt.Fprintf(w, `{"version":%q,"configuration":{"database":%q,"role":%q},"plugins":{"available_on_server":{"cors":%t,"key-auth":%t,"unknown":true,"king-demo":{"version":"1.0.0"}}}}`, tc.version, tc.database, tc.role, tc.loaded, tc.loaded)
 					return
 				}
 				if !tc.writable || !tc.loaded || (r.URL.Path != "/schemas/plugins/cors" && r.URL.Path != "/schemas/plugins/key-auth") {

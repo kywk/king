@@ -56,13 +56,14 @@ func (db *writeTestDB) RecordResult(_ context.Context, _, outcome string) error 
 func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	var writes atomic.Int32
 	var schemaChanged atomic.Bool
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "prod,other")
 	const old = `{"id":"p1","name":"king-demo","config":{"token":"private-old","message":"old","labels":["a"]}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-only" && r.Header.Get("Authorization") != "Bearer rotated-test" || r.Header.Get("X-King-Preview") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("unexpected forwarded headers")
 		}
 		if r.URL.Path == "/" {
-			fmt.Fprint(w, `{"version":"3.9.5","plugins":{"available_on_server":{"king-demo":true}},"configuration":{"database":"postgres"}}`)
+			fmt.Fprint(w, `{"version":"3.9.5","plugins":{"available_on_server":{"king-demo":{"version":"1.0.0"}}},"configuration":{"database":"postgres"}}`)
 			return
 		}
 		if r.URL.Path == "/schemas/plugins/king-demo" {
@@ -115,6 +116,10 @@ func TestWritePreviewBindsSecretAndAuditsOnce(t *testing.T) {
 	}
 	send("PATCH", patch, `{"config":{"token":"private-other"}}`, changed["previewId"].(string), 409)
 	id := preview(body)["previewId"].(string)
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "other")
+	send("POST", "/previews", `{"method":"PATCH","path":"/plugins/p1","body":`+body+"}", "", 403)
+	send("PATCH", patch, body, id, 403)
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "prod,other")
 	t.Setenv(db.target.SecretRef, "rotated-test")
 	send("PATCH", patch, body, id, 409)
 	t.Setenv(db.target.SecretRef, "test-only")

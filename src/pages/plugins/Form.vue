@@ -36,7 +36,7 @@ import { useURLFromRouteQuery } from '@/composables/useRedirect'
 import { useI18n } from '@/composables/useI18n'
 import { useToaster } from '@/composables/useToaster'
 import PageHeader from '@/components/PageHeader.vue'
-import { registry } from '@/extensions/registry'
+import { registry } from '@/extensions/activeRegistry'
 import { pluginMeta } from './PluginMeta'
 
 defineOptions({ name: 'PluginForm' })

@@ -12,6 +12,14 @@ import (
 
 const readPrefix = "/api/environments/dev/admin"
 
+func TestDemoRequiresVerifiedVersion(t *testing.T) {
+	for _, metadata := range []any{true, readObject{"version": "2.0.0"}} {
+		if readPluginLoaded(readObject{"king-demo": metadata}, "king-demo") {
+			t.Fatal("accepted unverified demo version")
+		}
+	}
+}
+
 func TestReadProjectsRegisteredOperations(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer gateway-test" || r.Header.Get("Cookie") != "" || r.Header.Get("X-CSRF-Token") != "" {
@@ -51,6 +59,23 @@ func TestReadProjectsRegisteredOperations(t *testing.T) {
 	defer server.Close()
 	target := store.TargetAccess{Environment: store.Environment{Slug: "dev"}, BaseURL: server.URL, SecretRef: "KING_SECRET_TEST_READ"}
 	t.Setenv(target.SecretRef, "gateway-test")
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "other")
+	for _, path := range []string{"/", "/plugins/enabled", "/schemas/plugins/king-demo", "/king-demo/info", "/routes/r/plugins"} {
+		w := httptest.NewRecorder()
+		Read(w, httptest.NewRequest("GET", readPrefix+path, nil), target)
+		if path == "/routes/r/plugins" {
+			if w.Code != 200 || !strings.Contains(w.Body.String(), `"data":[]`) {
+				t.Fatalf("disabled demo still listed: %s", w.Body)
+			}
+		} else if path == "/" || path == "/plugins/enabled" {
+			if w.Code != 200 || strings.Contains(w.Body.String(), "king-demo") || !strings.Contains(w.Body.String(), "cors") {
+				t.Fatalf("disabled demo changed official inventory: %s", w.Body)
+			}
+		} else if w.Code != 404 {
+			t.Fatalf("disabled demo path %s returned %d", path, w.Code)
+		}
+	}
+	t.Setenv("KING_DEMO_ENVIRONMENTS", "dev")
 	for _, tc := range []struct {
 		method, path string
 		status       int

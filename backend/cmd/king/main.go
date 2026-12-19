@@ -11,7 +11,6 @@ import (
 	"king/backend/auth"
 	"king/backend/gateway"
 	"king/backend/store"
-	"slices"
 	"strings"
 )
 
@@ -46,28 +45,23 @@ func main() {
 		log.Fatal("invalid King database configuration")
 	}
 	defer db.Close()
-	demo := strings.Split(os.Getenv("KING_DEMO_ENVIRONMENTS"), ",")
 	handler, err := auth.New(ctx, db, auth.Config{
 		Capabilities: func(env store.Environment) []string {
 			caps := []string{"services.read", "routes.read", "plugins.read", "consumers.read", "status.read", "certificates.read", "ca_certificates.read", "snis.read", "keys.read", "key-sets.read", "vaults.read"}
 			caps = append(caps, writes.Capabilities(env.Slug)...)
-			if slices.Contains(demo, env.Slug) {
+			if gateway.DemoEnabled(env.Slug) {
 				caps = append(caps, "king-demo.read")
 			}
 			return caps
 		},
 		Gateway: func(w http.ResponseWriter, r *http.Request, hash []byte, t store.TargetAccess) {
-			enabled := slices.Contains(demo, t.Slug)
+			enabled := gateway.DemoEnabled(t.Slug)
 			prefix := "/api/environments/" + t.Slug
 			if r.URL.Path == prefix+"/capabilities" {
 				writes.CapabilitiesHTTP(w, r, t, enabled)
 				return
 			}
 			path := strings.TrimPrefix(r.URL.Path, prefix+"/admin")
-			if strings.HasPrefix(path, "/king-demo/") && !enabled {
-				http.NotFound(w, r)
-				return
-			}
 			if r.Method == "GET" || strings.HasPrefix(path, "/schemas/") {
 				gateway.Read(w, r, t)
 				return

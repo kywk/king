@@ -88,6 +88,9 @@ func (op writeOperation) resolve(ctx context.Context, c connector) (writePlan, e
 		plan.id = res.data["id"].(string)
 		plan.path += "/" + plan.id
 	}
+	if op.kind == "plugins" && writePluginName(op.body, plan.before) == "king-demo" && !op.demoAllowed {
+		return plan, &writeError{403, "UNSUPPORTED_PLUGIN"}
+	}
 	from, moving := op.body["king_from_scope"]
 	delete(op.body, "king_from_scope")
 	if op.kind == "consumers" {
