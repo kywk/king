@@ -54,7 +54,10 @@ async function checkChanges(client, headers) {
   const unconfirmed = await client.patch(base + '/admin' + path, { headers, data: { retries: 3 } })
   expect(unconfirmed.status()).toBe(428)
   const available = await client.get(base + '/admin/plugins/enabled').then(r => r.json())
-  expect(available.enabled_plugins).toEqual(['basic-auth', 'cors', 'king-demo', 'rate-limiting'])
+  expect(available.enabled_plugins).toEqual([
+    'acl', 'basic-auth', 'bot-detection', 'correlation-id', 'cors', 'hmac-auth', 'jwt',
+    'key-auth', 'king-demo', 'oauth2', 'rate-limiting', 'request-size-limiting',
+  ])
   const cors = await apply('POST', path + '/plugins', { name: 'cors', config: {
     origins: ['https://portal.example.test'], methods: ['GET'], credentials: false,
   } }, 201)
@@ -236,8 +239,9 @@ async function checkBrowser(engine) {
     if (stage === 'all' || stage === 'browser') {
       await prod.goto('/prod/plugins/select')
       await expect(prod.getByText('CORS', { exact: true }).first()).toBeVisible()
-      await expect(prod.getByText('Key Authentication', { exact: true })).toHaveCount(0)
-      await prod.goto('/prod/plugins/key-auth/create')
+      await expect(prod.getByText('Key Authentication', { exact: true }).first()).toBeVisible()
+      await expect(prod.getByText('HTTP Log', { exact: true })).toHaveCount(0)
+      await prod.goto('/prod/plugins/http-log/create')
       await expect(prod.getByText('404', { exact: true })).toBeVisible()
       await prod.goto('/prod/plugins/king-demo/create?serviceId=' + id)
       await prod.getByText('View Advanced Parameters', { exact: true }).click()

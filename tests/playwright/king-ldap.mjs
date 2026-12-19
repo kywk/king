@@ -270,11 +270,17 @@ async function run(engine) {
       if (Object.values(gateways).includes(new URL(req.url()).origin)) bypasses.push(new URL(req.url()).pathname)
     })
     console.log('Checking LDAP identity king-admin')
-    const consumerPlugins = '/dev/consumers/33333333-3333-4333-8333-333333333333/plugins'
+    const consumerId = '33333333-3333-4333-8333-333333333333'
+    const consumerPlugins = `/dev/consumers/${consumerId}/plugins`
     await login(page, 'king-admin', 302, consumerPlugins)
     await expect(page).toHaveURL(origin + consumerPlugins)
     await expect(page.locator('body')).toContainText('alice')
-    await expect(page.getByText(/new plugin|add plugin/i)).toHaveCount(0)
+    await page.locator('a[href*="/plugins/select"]').first().click()
+    await expect(page).toHaveURL(`${origin}/dev/plugins/select?consumerId=${consumerId}`)
+    await expect(page.getByTestId('rate-limiting-card')).toBeVisible()
+    await expect(page.getByText('CORS', { exact: true })).toHaveCount(0)
+    await page.goto(`/dev/plugins/cors/create?consumerId=${consumerId}`)
+    await expect(page.getByText('404', { exact: true })).toBeVisible()
     await page.goto('/dev/services')
     await expect(page.locator('tbody')).toContainText('orders')
     const controls = page.locator('.session-controls select, .session-controls button')
