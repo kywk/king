@@ -95,7 +95,7 @@ const getViewRoute = (id: string) => ({
   name: 'route-detail',
   params: { id },
   query: {
-    serviceId: serviceId.value,
+    ...(serviceId.value && { serviceId: serviceId.value }),
     ...createRedirectRouteQuery(),
   },
 })

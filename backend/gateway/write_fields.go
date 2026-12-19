@@ -127,13 +127,14 @@ var writeFields = map[string]writeSchema{
 				return false
 			}
 			for k, a := range h {
-				if !writeIdentifier(k) || !writeStrings(a) {
+				if !writeIdentifier(k) || sensitiveReadKey.MatchString(k) || !writeStrings(a) || len(a.([]any)) == 0 {
 					return false
 				}
 			}
 			return true
 		}),
-		"sources": func(v any) bool { return v == nil }, "destinations": func(v any) bool { return v == nil },
+		"sources": writeNullable(routeEndpoints), "destinations": writeNullable(routeEndpoints),
+		"expression": routeExpression, "priority": writeNumber,
 	},
 	"plugins": {
 		"name": func(v any) bool { name, ok := v.(string); return ok && writeConfigs[name] != nil }, "enabled": writeBool, "tags": writeNullable(writeStrings), "protocols": writeStrings,

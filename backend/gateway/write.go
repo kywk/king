@@ -341,6 +341,14 @@ func (op writeOperation) run(r *http.Request, id string, tokenHash []byte, targe
 		if e != nil {
 			return e
 		}
+		if op.kind == "routes" {
+			cfg, _ := root.data["configuration"].(writeObject)
+			flavor, _ := cfg["router_flavor"].(string)
+			if !op.routeSupported(plan.before, flavor) {
+				return writeInvalid
+			}
+			plan.scope["router_flavor"] = flavor
+		}
 		if op.kind == "plugins" {
 			plugins, _ := root.data["plugins"].(writeObject)
 			if !readPluginLoaded(plugins["available_on_server"], writePluginName(op.body, plan.before)) {
